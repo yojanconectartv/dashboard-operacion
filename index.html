@@ -25,11 +25,11 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .web-foot { text-align: center; font-size: 11.5px; color: var(--color-fg-muted); margin-top: 14px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script>window.DASH_VERSION = "30-11-2026_1225_PM";</script>
+<script>window.DASH_VERSION = "30-11-2026_0422_PM";</script>
 <script>/* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
-  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas'];
+  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin'];
   const store = {}; const calcs = {}; const subs = [];
   let params = {sup: 'Todos', mes: null};
   IDS.forEach((id) => { store[id] = {status: 'loading', data: []}; });
@@ -124,6 +124,10 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .ef-table td { padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); }
 .ef-table .n { text-align: right; }
 .ef-search { font: inherit; padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); max-width: 20rem; }
+#tb-if tr.if-day td { background: var(--color-bg); font-weight: 600; color: var(--color-fg); border-top: 2px solid var(--color-border-line); }
+#tb-if tr.if-tot td { font-weight: 600; }
+#tb-if td.n, #tb-if th.n { white-space: nowrap; }
+#tb-if td:first-child { min-width: 9rem; }
 .ef-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: currentColor; }
 @media (max-width: 40rem) { .ef-hide-sm { display: none; } }
 [data-dash-source-state=empty] { color: transparent; }
@@ -382,6 +386,30 @@ button.mt-row:hover { background: var(--ef-tint); }
           <th data-field="tecnico_supervisado"><button data-k="tecnico_supervisado">Técnico supervisado</button></th>
           <th data-field="orden" class="ef-hide-sm">Orden</th>
           <th data-field="reinc_garantia" class="n"><button data-k="reinc_garantia">Reincidencia</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="ef-card" id="inicio-fin">
+    <div class="ef-ttl"><span class="ef-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h2 id="if-title">Inicio vs fin del día por carpeta</h2></div>
+    <p class="ef-note">Visitas necesarias = técnicos de la carpeta × meta diaria por técnico (Mantenimiento y posventas FTTH 5, Arreglos 5, Instalaciones 4, Instalaciones FTTH 3, Post venta 5, Brownfield 3, Desconexiones 25). Cada técnico cuenta en la carpeta donde tenía más visitas al inicio. Inicio = pestaña Inicio; fin = pestaña Actividades. Verde ≥ 100 %, amarillo 80–99 %, rojo &lt; 80 %.</p>
+    <div class="ef-chips" role="group" aria-label="Visitas al final del día">
+      <button class="ef-chip" id="if-all" aria-pressed="true">Todas las visitas</button>
+      <button class="ef-chip" id="if-comp" aria-pressed="false">Solo completadas</button>
+    </div>
+    <div class="ef-tablewrap">
+      <table class="ef-table" id="tb-if">
+        <thead><tr>
+          <th>Carpeta</th>
+          <th class="n ef-hide-sm">Técnicos</th>
+          <th class="n">Necesarias</th>
+          <th class="n">Inicio</th>
+          <th class="n">% inicio</th>
+          <th class="n" id="if-col-fin">Fin</th>
+          <th class="n" id="if-col-pfin">% fin</th>
+          <th class="n ef-hide-sm">Fin vs inicio</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -808,7 +836,52 @@ dash.onData(draw);
 })();
 </script>
 
-<p class="web-foot">Actualizado el 30/11/2026 12:25 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
+<script>
+(() => {
+let comp = false;
+const bA = document.getElementById('if-all'), bC = document.getElementById('if-comp');
+const setF = (v) => { comp = v; bA.setAttribute('aria-pressed', String(!v)); bC.setAttribute('aria-pressed', String(v)); draw(); };
+bA.addEventListener('click', () => setF(false)); bC.addEventListener('click', () => setF(true));
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const fmt = (s) => { const d = new Date(s + 'T00:00:00Z'); return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MES[d.getUTCMonth()]; };
+const col = (v) => v >= 1 ? 'var(--color-ok)' : v >= 0.8 ? 'var(--color-warn)' : 'var(--color-bad)';
+function draw() {
+  const tb = document.querySelector('#tb-if tbody'); const d = dash.data('inicio_fin'); const sup = EF.sup();
+  document.getElementById('if-title').textContent = 'Inicio vs fin del día por carpeta' + (sup === 'Todos' ? '' : ' · ' + sup);
+  document.getElementById('if-col-fin').textContent = comp ? 'Completadas' : 'Fin (todas)';
+  document.getElementById('if-col-pfin').textContent = comp ? '% completadas' : '% fin';
+  if (d.status !== 'ok') { tb.replaceChildren(); return; }
+  const mes = EF.mes(); const k = comp ? 'completadas' : 'fin';
+  const rows = d.data.filter((r) => r.mes === mes && r.supervisor === sup);
+  if (!rows.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 8; td.className = 'ef-note'; td.textContent = 'La pestaña Inicio aún no tiene datos de este mes.'; tr.appendChild(td); tb.replaceChildren(tr); return; }
+  const out = [];
+  const pc = (tr, v, cls) => { const td = document.createElement('td'); td.className = 'n' + (cls ? ' ' + cls : ''); if (v == null || !isFinite(v)) td.textContent = '—'; else { const s = document.createElement('span'); s.className = 'ef-dot'; s.style.color = col(v); td.append(s, EF.pct0(v)); } tr.appendChild(td); };
+  const add = (tr, t, c) => { const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.appendChild(td); };
+  const line = (r, cls, name) => {
+    const tr = document.createElement('tr'); if (cls) tr.className = cls; const f = r[k];
+    add(tr, name); add(tr, EF.num(r.tecnicos), 'n ef-hide-sm'); add(tr, EF.num(r.necesarias), 'n'); add(tr, EF.num(r.inicio), 'n');
+    pc(tr, r.necesarias ? r.inicio / r.necesarias : null);
+    add(tr, f == null ? 'Sin datos aún' : EF.num(f), 'n');
+    pc(tr, f == null || !r.necesarias ? null : f / r.necesarias);
+    pc(tr, f == null || !r.inicio ? null : f / r.inicio, 'ef-hide-sm');
+    return tr;
+  };
+  d3.groups(rows, (r) => r.dia).sort((a, b) => b[0].localeCompare(a[0])).forEach(([dia, rs]) => {
+    const h = document.createElement('tr'); h.className = 'if-day'; const td = document.createElement('td'); td.colSpan = 8; td.textContent = fmt(dia); h.appendChild(td); out.push(h);
+    rs.forEach((r) => out.push(line(r, '', r.carpeta)));
+    const hasF = rs.some((r) => r[k] != null);
+    const t = {tecnicos: d3.sum(rs, (r) => r.tecnicos), necesarias: d3.sum(rs, (r) => r.necesarias), inicio: d3.sum(rs, (r) => r.inicio)};
+    t[k] = hasF ? d3.sum(rs, (r) => r[k] || 0) : null;
+    out.push(line(t, 'if-tot', 'Total del día'));
+  });
+  tb.replaceChildren(...out);
+}
+dash.onData(draw);
+})();
+</script>
+
+<p class="web-foot">Actualizado el 30/11/2026 04:22 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
 </div>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
-  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas'];
+  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin'];
   const store = {}; const calcs = {}; const subs = [];
   let params = {sup: 'Todos', mes: null};
   IDS.forEach((id) => { store[id] = {status: 'loading', data: []}; });
