@@ -50,6 +50,10 @@
 .ef-search { font: inherit; padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); max-width: 20rem; }
 #tb-if tr.if-day td { background: var(--color-bg); font-weight: 600; color: var(--color-fg); border-top: 2px solid var(--color-border-line); }
 #tb-if tr.if-tot td { font-weight: 600; }
+#inicio-fin { position: relative; }
+#tb-if td.if-carp { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+#inicio-fin .ef-tip { white-space: normal; max-width: min(360px, calc(100vw - 48px)); }
+#inicio-fin .ef-tip div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tb-if td.n, #tb-if th.n { white-space: nowrap; }
 #tb-if td:first-child { min-width: 9rem; }
 .ef-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: currentColor; }
@@ -318,7 +322,7 @@ button.mt-row:hover { background: var(--ef-tint); }
 
   <section class="ef-card" id="inicio-fin">
     <div class="ef-ttl"><span class="ef-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><h2 id="if-title">Inicio vs fin del día por carpeta</h2></div>
-    <p class="ef-note">Visitas necesarias = técnicos de la carpeta × meta diaria por técnico (Mantenimiento y posventas FTTH 5, Arreglos 5, Instalaciones 4, Instalaciones FTTH 3, Post venta 5, Brownfield 3, Desconexiones 25). Cada técnico cuenta en la carpeta donde tenía más visitas al inicio. Inicio = pestaña Inicio; fin = pestaña Actividades. Verde ≥ 100 %, amarillo 80–99 %, rojo &lt; 80 %.</p>
+    <p class="ef-note">Técnicos logueados = técnicos del grupo con al menos una visita ese día; cada uno cuenta en su carpeta asignada (Arreglos = Arreglos HFC, Instalaciones = Instalaciones HFC, Mantenimiento y posventas FTTH = Arreglos - PosVenta FTTH, Post venta = Posventas). Pasa el cursor (o toca) sobre la carpeta para ver quiénes trabajaron ese día. Visitas necesarias = técnicos logueados × meta diaria por técnico (Mantenimiento y posventas FTTH 5, Arreglos 5, Instalaciones 4, Instalaciones FTTH 3, Post venta 5, Brownfield 3, Desconexiones 25). Inicio = pestaña Inicio; fin = pestaña Actividades. Verde ≥ 100 %, amarillo 80–99 %, rojo &lt; 80 %.</p>
     <div class="ef-chips" role="group" aria-label="Visitas al final del día">
       <button class="ef-chip" id="if-all" aria-pressed="true">Todas las visitas</button>
       <button class="ef-chip" id="if-comp" aria-pressed="false">Solo completadas</button>
@@ -327,7 +331,7 @@ button.mt-row:hover { background: var(--ef-tint); }
       <table class="ef-table" id="tb-if">
         <thead><tr>
           <th>Carpeta</th>
-          <th class="n ef-hide-sm">Técnicos</th>
+          <th class="n">Técnicos logueados</th>
           <th class="n">Necesarias</th>
           <th class="n">Inicio</th>
           <th class="n">% inicio</th>
@@ -784,7 +788,8 @@ function draw() {
   const add = (tr, t, c) => { const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.appendChild(td); };
   const line = (r, cls, name) => {
     const tr = document.createElement('tr'); if (cls) tr.className = cls; const f = r[k];
-    add(tr, name); add(tr, EF.num(r.tecnicos), 'n ef-hide-sm'); add(tr, EF.num(r.necesarias), 'n'); add(tr, EF.num(r.inicio), 'n');
+    add(tr, name, r.tec ? 'if-carp' : ''); add(tr, EF.num(r.tecnicos), 'n');
+    if (r.tec) { const td = tr.firstChild; td.tabIndex = 0; td.setAttribute('aria-label', name + ': ' + r.tec.map((t) => t.n).join(', ')); td._if = r; } add(tr, EF.num(r.necesarias), 'n'); add(tr, EF.num(r.inicio), 'n');
     pc(tr, r.necesarias ? r.inicio / r.necesarias : null);
     add(tr, f == null ? 'Sin datos aún' : EF.num(f), 'n');
     pc(tr, f == null || !r.necesarias ? null : f / r.necesarias);
@@ -801,6 +806,17 @@ function draw() {
   });
   tb.replaceChildren(...out);
 }
-dash.onData(draw);
+const box = document.getElementById('inicio-fin'); const tip = EF.tip(box); let pinned = null;
+const lines = (r) => [r.carpeta + ' · ' + r.tecnicos + (r.tecnicos === 1 ? ' técnico logueado' : ' técnicos logueados')]
+  .concat(r.tec.map((t) => { const v = t[comp ? 'c' : 'f']; return t.n + ' — inicio ' + t.i + (v == null ? '' : ' · ' + (comp ? 'completadas ' : 'fin ') + v); }));
+const cell = (ev) => { const td = ev.target.closest && ev.target.closest('td.if-carp'); return td && td._if ? td : null; };
+const tbl = document.getElementById('tb-if');
+tbl.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'touch') return; const td = cell(ev); if (td) tip.show(ev, lines(td._if)); else if (!pinned) tip.hide(); });
+tbl.addEventListener('pointerleave', () => { if (!pinned) tip.hide(); });
+tbl.addEventListener('click', (ev) => { const td = cell(ev); if (!td || pinned === td) { pinned = null; tip.hide(); return; } pinned = td; tip.show(ev, lines(td._if)); });
+tbl.addEventListener('focusin', (ev) => { const td = cell(ev); if (!td) return; const b = td.getBoundingClientRect(); tip.show({clientX: b.left + 8, clientY: b.bottom}, lines(td._if)); });
+tbl.addEventListener('focusout', () => { if (!pinned) tip.hide(); });
+document.addEventListener('click', (ev) => { if (pinned && !tbl.contains(ev.target)) { pinned = null; tip.hide(); } });
+dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
