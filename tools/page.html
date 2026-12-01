@@ -781,7 +781,9 @@ function draw() {
   document.getElementById('if-col-pfin').textContent = comp ? '% completadas' : '% fin';
   if (d.status !== 'ok') { tb.replaceChildren(); return; }
   const mes = EF.mes(); const k = comp ? 'completadas' : 'fin';
-  const rows = d.data.filter((r) => r.mes === mes && r.supervisor === sup);
+  // en el mes más reciente también muestra los días que ya están en la pestaña Inicio aunque el resumen aún no tenga ese mes
+  const res = dash.data('resumen'); const ult = res.status === 'ok' && res.data.length ? d3.max(res.data, (x) => x.mes) : mes;
+  const rows = d.data.filter((r) => r.supervisor === sup && (r.mes === mes || (mes === ult && r.mes > mes)));
   if (!rows.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 8; td.className = 'ef-note'; td.textContent = 'La pestaña Inicio aún no tiene datos de este mes.'; tr.appendChild(td); tb.replaceChildren(tr); return; }
   const out = [];
   const pc = (tr, v, cls) => { const td = document.createElement('td'); td.className = 'n' + (cls ? ' ' + cls : ''); if (v == null || !isFinite(v)) td.textContent = '—'; else { const s = document.createElement('span'); s.className = 'ef-dot'; s.style.color = col(v); td.append(s, EF.pct0(v)); } tr.appendChild(td); };
