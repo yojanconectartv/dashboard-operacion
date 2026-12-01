@@ -8,6 +8,8 @@ import pandas as pd
 O = sys.argv[1].rstrip('/') + '/'
 files = sys.argv[2:]
 GRUPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'grupo_carpetas.csv')
+# Días en que un técnico del grupo no se cuenta (no trabajó aunque tenga visitas en el Excel)
+EXCLUIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'excluir_dias.csv')
 META = {'Mantenimiento y posventas FTTH': 5, 'Arreglos': 5, 'Instalaciones': 4, 'Instalaciones FTTH': 3,
         'Post venta': 5, 'Brownfield': 3, 'Desconexiones': 25}
 # Nombre de la carpeta en el listado del grupo -> nombre en el dashboard
@@ -72,6 +74,13 @@ if I:
         d['carpeta'] = d.ced.map(gcarp); d['sup'] = d.ced.map(csup).fillna('Sin cruce')
         d['tec'] = d.ced.map(lambda c: title(best.get(c, gname[c])))
     ini = ini[ini.sup != '__otro__']; act = act[act.sup != '__otro__']   # sin Dilmer ni otros supervisores no incluidos
+    if os.path.exists(EXCLUIR):
+        ex = pd.read_csv(EXCLUIR, sep=';', dtype=str)
+        ex = {(pd.Timestamp(d), ced_of(n)) for d, n in zip(ex.DIA, ex.NOMBRE)}
+        for c in {c for _, c in ex if c is None}: print('Excluir: técnico no encontrado en el grupo')
+        keep = lambda d: [(f, c) not in ex for f, c in zip(d.Fecha, d.ced)]
+        ini = ini[keep(ini)]; act = act[keep(act)]
+        print('Excluidos:', sorted((f.strftime('%Y-%m-%d'), gname[c]) for f, c in ex if c))
     dias = sorted(ini.Fecha.unique()); act = act[act.Fecha.isin(dias)]
     con_fin = set(act.Fecha.unique())
     print('Del grupo sin visitas en estos días:', sorted(gname[c] for c in set(gname) - set(ini.ced) - set(act.ced)))
