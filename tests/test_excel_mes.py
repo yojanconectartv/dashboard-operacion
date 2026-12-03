@@ -192,3 +192,19 @@ def test_agregar_presupuesto_ibague_con_precio_y_supervisor(tmp_path):
     assert (d.at[1, 'Precio'], d.at[1, 'Supervisor']) == (300000, 'JEISSON EDELBER RIVAS SEGOVIA')
     assert d.at[2, 'Supervisor'] == 'ALEXANDER PEDRAZA MORA'
     assert pd.isna(d.at[3, 'Precio'])
+
+
+def test_presupuesto_toma_la_carpeta_del_tecnico_en_personal(tmp_path):
+    from tools.excel_mes import agregar_presupuesto
+    f, p, base = tmp_path / 'dic.xlsx', tmp_path / 'personal.xlsx', tmp_path / 'base.xlsx'
+    crear(f)
+    pd.DataFrame([dict(CEDULA=1003313598, NOMBRE='SALCEDO JUAN ANDRES', CARPETA='Brownfield', SUPERVISOR='JEISSON EDELBER RIVAS SEGOVIA')]
+                 ).to_excel(p, sheet_name='Diciembre', index=False)
+    pd.DataFrame([dict(CODIGO='X', FECHA=pd.Timestamp('2026-12-01'), CEDULA=1003313598, IDORDEN_DE_TRABAJO=1, CODCIUDAD='IBA', CARPETA='--',
+                       CANTIDAD_ACTIVIDAD=1),
+                  dict(CODIGO='X', FECHA=pd.Timestamp('2026-12-01'), CEDULA=5, IDORDEN_DE_TRABAJO=2, CODCIUDAD='IBA', CARPETA='--',
+                       CANTIDAD_ACTIVIDAD=1)]).to_excel(base, index=False)
+    agregar_presupuesto(f, base, p, {'X': 1})
+    d = pd.read_excel(f, 'Presupuesto').set_index('IDORDEN_DE_TRABAJO')
+    assert d.at[1, 'CARPETA'] == 'Brownfield'
+    assert d.at[2, 'CARPETA'] == '--'        # técnico que no está en personal: se deja como vino

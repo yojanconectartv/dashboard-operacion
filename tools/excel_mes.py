@@ -287,6 +287,11 @@ def mapa_precios(excels):
 
 
 def _supervisor_por_cedula(path, fecha):
+    return {k: v[0] for k, v in _personal_por_cedula(path, fecha).items()}
+
+
+def _personal_por_cedula(path, fecha):
+    """Cédula -> (supervisor, carpeta), de la hoja del mes; los que no estén, del mes anterior y de Hoja1."""
     x = pd.ExcelFile(path)
     out = {}
     for h in [MESES[fecha.month - 1], MESES[fecha.month - 2], 'Hoja1']:
@@ -295,7 +300,7 @@ def _supervisor_por_cedula(path, fecha):
         if not {'CEDULA', 'SUPERVISOR'} <= set(d.columns): continue
         d = d[d.CEDULA.notna() & d.SUPERVISOR.notna()]
         for r in d.itertuples():
-            try: out.setdefault(int(r.CEDULA), r.SUPERVISOR)
+            try: out.setdefault(int(r.CEDULA), (r.SUPERVISOR, getattr(r, 'CARPETA', None)))
             except (TypeError, ValueError): pass
     return out
 
@@ -309,7 +314,7 @@ def agregar_presupuesto(path, base_path, personal_path, precios, ciudad='IBA'):
     b['FECHA'] = pd.to_datetime(b.FECHA, errors='coerce')
     b = b[b.FECHA.notna()]
     fechas = set(b.FECHA.dt.date)
-    sup = _supervisor_por_cedula(personal_path, min(fechas))
+    per = _personal_por_cedula(personal_path, min(fechas))
     wb = openpyxl.load_workbook(path)
     ws = wb['Presupuesto']
     cols = ENCABEZADOS['Presupuesto']
@@ -325,8 +330,11 @@ def agregar_presupuesto(path, base_path, personal_path, precios, ciudad='IBA'):
         if isinstance(r.get('FECHA_CIERRE'), pd.Timestamp): r['FECHA_CIERRE'] = r['FECHA_CIERRE'].to_pydatetime()
         r['Precio'] = precios.get(r['CODIGO'])
         if r['Precio'] is None: sin_precio.add(r['CODIGO'])
-        try: r['Supervisor'] = sup.get(int(r['CEDULA']))
-        except (TypeError, ValueError): r['Supervisor'] = None
+        # El consolidado trae la carpeta vacía ("--"): la carpeta es la del técnico en el control de personal.
+        try: s_c = per.get(int(r['CEDULA']))
+        except (TypeError, ValueError): s_c = None
+        r['Supervisor'] = s_c[0] if s_c else None
+        if s_c and isinstance(s_c[1], str) and s_c[1].strip(): r['CARPETA'] = s_c[1]
         ws.append([r.get(c) for c in cols])
         ws.cell(ws.max_row, i_f + 1).number_format = FORMATO_FECHA
     wb.save(path)
