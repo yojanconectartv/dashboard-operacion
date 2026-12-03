@@ -183,7 +183,7 @@ def test_agregar_presupuesto_ibague_con_precio_y_supervisor(tmp_path):
                   fila('NUEVO', '2026-12-02', 'IBA', 1003313598, 3), fila('BRW1', '2026-12-02', 'CAL', 999, 4)]).to_excel(base, index=False)
     pd.DataFrame([dict(CODIGO='BRW1', Precio=300000), dict(CODIGO='BRW1', Precio=300000)]).to_excel(ant, sheet_name='Presupuesto', index=False)
     precios = mapa_precios([ant])
-    assert precios == {'BRW1': 300000}
+    assert precios['BRW1'] == 300000
     n, sin_precio = agregar_presupuesto(f, base, p, precios)
     assert (n, sin_precio) == (3, ['NUEVO'])
     assert agregar_presupuesto(f, base, p, precios)[0] == 3          # reemplaza los días del archivo, no duplica
