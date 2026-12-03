@@ -6,8 +6,8 @@ Si se acaban las pymes, se completa con masivo.
 import datetime as dt
 import pandas as pd
 
-COLUMNAS = ['Cuenta', 'Nombre', 'Dirección', 'Teléfono 1', 'Teléfono 2', 'Teléfono 3', 'Tipo', 'Edificio', 'Nodo', 'Troncal', 'NAP',
-            'Tipo de red', 'Distrito', 'Novedades', 'Supervisor', 'Fecha asignación', 'Observación del supervisor']
+COLUMNAS = ['Cuenta', 'Nombre', 'Dirección', 'Teléfono 1', 'Teléfono 2', 'Teléfono 3', 'Tipo', 'Edificio', 'Nodo', 'Troncal',
+            'Novedades', 'Supervisor', 'Fecha asignación', 'Observación del supervisor']
 
 
 def _arreglar(x):
@@ -27,8 +27,7 @@ def organizar(d, migradas):
     o = pd.DataFrame({
         'Cuenta': d.CUENTA, 'Nombre': d.NOMBRE.map(_arreglar), 'Dirección': d.DIRECCION_HHPP.map(_arreglar),
         'Teléfono 1': d.TEL1.map(_tel), 'Teléfono 2': d.TEL2.map(_tel), 'Teléfono 3': d.TEL3.map(_tel), 'Tipo': d.Tipo,
-        'Edificio': d.NOMBRE_EDIFICIO.map(_arreglar), 'Nodo': d.NODO, 'Troncal': d.TRONCAL, 'NAP': d.NAP, 'Tipo de red': d['Tipo Red'],
-        'Distrito': d.ALIADO_ZONIFICADO})
+        'Edificio': d.NOMBRE_EDIFICIO.map(_arreglar), 'Nodo': d.NODO, 'Troncal': d.TRONCAL})
     o = o.drop_duplicates('Cuenta').reset_index(drop=True)
     o['Novedades'] = o.Cuenta.map(lambda c: 'ok' if c in migradas else None)
     o['Supervisor'] = None
