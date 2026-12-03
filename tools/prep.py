@@ -6,7 +6,10 @@ files = sys.argv[2:]
 MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 # Supervisores incluidos: palabras que identifican a cada uno (sirve para "DARWIN SUAREZ" y "DARWIN ARMANDO SUAREZ SILVA").
 SUPERV = [('Darwin Suárez', {'DARWIN', 'SUAREZ'}), ('Jeisson Rivas', {'JEISSON', 'RIVAS'}), ('William Reina', {'WILLIAM', 'REINA'}),
-          ('Edwar Lozano', {'EDWAR', 'LOZANO'}), ('Alexander Pedraza', {'ALEXANDER', 'PEDRAZA'}), ('Juan Pablo Forero', {'JUAN', 'PABLO', 'FORERO'})]
+          ('Edwar Lozano', {'EDWAR', 'LOZANO'}), ('Alexander Pedraza', {'ALEXANDER', 'PEDRAZA'}), ('Juan Pablo Forero', {'JUAN', 'PABLO', 'FORERO'}),
+          ('Oscar Pedrozo', {'OSCAR', 'PEDROZO'})]
+# Supervisores que cuentan solo desde un mes (antes se excluyen, para no cambiar los meses ya cerrados).
+DESDE = {'Oscar Pedrozo': '2026-12'}
 
 def toks(x):
     x = unicodedata.normalize('NFKD', str(x)).encode('ascii', 'ignore').decode().upper()
@@ -70,6 +73,10 @@ s['Sup'] = s.Nombre.map(sup_of)
 ps = (s.Tipo.astype(str) == 'Pymes') | s['Aptitud laboral'].astype(str).str.contains('Pymes')
 s = s[~ps & s.Sup.notna() & s.Fecha.notna()].copy()
 for d in (a, c, s): d['Fecha'] = pd.to_datetime(d.Fecha); d['mes'] = d.Fecha.dt.strftime('%Y-%m')
+def vigentes(df, col):
+    ok = pd.Series([m >= DESDE.get(x, '') for x, m in zip(df[col], df.mes)], index=df.index, dtype=bool)
+    return df.loc[ok].copy()
+a, c, s, pr = vigentes(a, 'Supervisor'), vigentes(c, 'Supervisor'), vigentes(s, 'Sup'), vigentes(pr, 'sup')
 
 def norm(x): return ' '.join(sorted(toks(x)))
 tn = {norm(t): t for t in a.Tecnico.unique()}

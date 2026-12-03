@@ -21,3 +21,28 @@ def test_prep_acepta_un_archivo_con_pestanas_vacias(tmp_path):
     r = subprocess.run([sys.executable, 'tools/prep.py', str(out), str(lleno), str(vacio)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-1500:].replace("\n", " | ")
     assert (out / 'resumen.json').exists()
+
+
+def test_oscar_pedrozo_cuenta_desde_diciembre(tmp_path):
+    import json
+    f = tmp_path / 'Seguimiento Operacion X.xlsx'
+    act = pd.DataFrame([dict(Cedula=1, Tecnico=f'TEC {m}', Franja='07-13', Fecha=pd.Timestamp(f'2026-{m}-02'),
+                             Supervisor='PEDROZO CORDOBA OSCAR ALBERTO', **{'Subtipo Actividad': 'X'}, Orden=m, Actividad='Arreglos',
+                             Estado='Completado') for m in (11, 12)]
+                       + [dict(Cedula=2, Tecnico='OTRO', Franja='07-13', Fecha=pd.Timestamp('2026-11-02'),
+                               Supervisor='JEISSON EDELBER RIVAS SEGOVIA', **{'Subtipo Actividad': 'X'}, Orden=9, Actividad='Arreglos',
+                               Estado='Completado')])
+    cal = pd.DataFrame([dict(Cuenta=1, **{'Orden hoy': 5, 'Técnico garantía': 'TEC 11'}, Fecha=pd.Timestamp('2026-11-03'),
+                             Supervisor='PEDROZO CORDOBA OSCAR ALBERTO')])
+    sup = pd.DataFrame(columns=['Orden', 'Fecha', 'Nombre', 'Inicio', 'Tipo', 'Aptitud laboral', 'Subtipo', 'Reincidencias Garantia', 'Ciudad'])
+    with pd.ExcelWriter(f) as w:
+        act.to_excel(w, sheet_name='Actividades', index=False)
+        cal.to_excel(w, sheet_name='Calidad', index=False)
+        sup.to_excel(w, sheet_name='Supervisiones', index=False)
+    out = tmp_path / 'out'; out.mkdir()
+    r = subprocess.run([sys.executable, 'tools/prep.py', str(out), str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    res = {(x['mes'], x['supervisor']): x for x in json.load(open(out / 'resumen.json'))}
+    assert ('2026-12', 'Oscar Pedrozo') in res
+    assert ('2026-11', 'Oscar Pedrozo') not in res
+    assert res[('2026-11', 'Todos')]['garantias'] == 0 and res[('2026-11', 'Todos')]['actividades'] == 1
