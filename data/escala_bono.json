@@ -1,0 +1,7 @@
+{"fuente": "conectarapp.lat · Bonificaciones nueva · Escala del bono (vigente nov 2026, heredada de sep 2026)",
+ "bono_100": 1300000, "piso_pct": 90, "bono_piso": 800000,
+ "sobre100_cada_pp": 5, "sobre100_incremento": 100000, "tope_pct": 150,
+ "ajuste_kpi_pct": 15, "bono_fijo_kpi": 250000, "bono_no_cumple": 200000,
+ "calidad_rojo_hasta": 85, "calidad_verde_desde": 92,
+ "efectividad_rojo_hasta": 75, "efectividad_verde_desde": 78,
+ "sombrilla_pct_punto": 1}
