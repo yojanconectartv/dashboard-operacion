@@ -631,6 +631,7 @@ dash.onData(() => {
   if (d.status !== 'ok') { box.replaceChildren(); box.classList.toggle('dash-skeleton', d.status === 'loading'); return; }
   box.classList.remove('dash-skeleton');
   const mes = EF.mes(); const rows = d.data.filter((r) => r.mes === mes && r.supervisor === sup).map((r) => ({...r, date: new Date(r.dia + 'T00:00:00Z')})).sort((a, b) => a.date - b.date);
+  if (!rows.length) return EF.empty(box, 'Sin actividades de este supervisor en el mes elegido.');
   const W = box.clientWidth || 400, H = 170;
   box.replaceChildren();
   const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);

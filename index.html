@@ -25,7 +25,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .web-foot { text-align: center; font-size: 11.5px; color: var(--color-fg-muted); margin-top: 14px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script>window.DASH_VERSION = "02-12-2026_1135_PM";</script>
+<script>window.DASH_VERSION = "02-12-2026_1141_PM";</script>
 <script>/* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
@@ -707,6 +707,7 @@ dash.onData(() => {
   if (d.status !== 'ok') { box.replaceChildren(); box.classList.toggle('dash-skeleton', d.status === 'loading'); return; }
   box.classList.remove('dash-skeleton');
   const mes = EF.mes(); const rows = d.data.filter((r) => r.mes === mes && r.supervisor === sup).map((r) => ({...r, date: new Date(r.dia + 'T00:00:00Z')})).sort((a, b) => a.date - b.date);
+  if (!rows.length) return EF.empty(box, 'Sin actividades de este supervisor en el mes elegido.');
   const W = box.clientWidth || 400, H = 170;
   box.replaceChildren();
   const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
@@ -965,7 +966,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
 
-<p class="web-foot">Actualizado el 02/12/2026 11:35 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
+<p class="web-foot">Actualizado el 02/12/2026 11:41 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
 </div>
 </body>
 </html>

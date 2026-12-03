@@ -127,3 +127,19 @@ def test_nombre_con_letras_perdidas_o_errores_de_digitacion():
     per = {_clave('MARTINEZ JOSE REINERIO'): (1, 'A'), _clave('DIAZ FABIAN ANDRES'): (2, 'B'), _clave('JOSE MARTINEZ RUIZ'): (3, 'C')}
     assert _buscar('JOSE REINERO MARTINEZ BAUTISTA', per) == (1, 'A')
     assert _buscar('DAZ HORTUA FABIN ANDRS', per) == (2, 'B')
+
+
+def test_agregar_inicio_copia_la_lista_de_la_manana_y_reemplaza_el_dia(tmp_path):
+    from tools.excel_mes import agregar_inicio
+    f, tsv = tmp_path / 'dic.xlsx', tmp_path / 'ofs.tsv'
+    crear(f)
+    tsv.write_text(TSV.replace('Cancelado', 'Pendiente'), encoding='utf-8')
+    mapa = {'Mantenimiento FTTH': 'MANTENIMIENTO Y POSVENTAS  FTTH'}
+    assert agregar_inicio(f, tsv, mapa) == 3            # las 3 órdenes, con cualquier estado; sin el almuerzo
+    assert agregar_inicio(f, tsv, mapa) == 3
+    i = pd.read_excel(f, 'Inicio')
+    assert len(i) == 3
+    r = i.set_index('Orden').loc['9403137_L_CO_781']
+    assert (r.Nombre, r.Franja, r.Estado, r.Tipo, r['Tipo Actividad']) == ('JUAN ANDRES SALCEDO', '13-18', 'Pendiente',
+                                                                           'MANTENIMIENTO Y POSVENTAS  FTTH', 'MANTENIMIENTO FTTH')
+    assert pd.Timestamp(r.Fecha) == pd.Timestamp('2026-12-02')

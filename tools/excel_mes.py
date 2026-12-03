@@ -3,6 +3,7 @@
 Uso:
   python3 -m tools.excel_mes crear "<archivo.xlsx>"
   python3 -m tools.excel_mes actividades "<archivo.xlsx>" "<ofs.tsv>" "<Control_Personal.xlsx>" "<Seguimiento de meses anteriores.xlsx>" ...
+  python3 -m tools.excel_mes inicio "<archivo.xlsx>" "<ofs.tsv>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes calidad "<archivo.xlsx>" "<correo.html>" <AAAA-MM-DD del correo> "<Control_Personal_y_Actividades reporte.xlsx>"
 El correo es "Garantías agenda del día — Ibagué" de Nicolás Pulgarín; se toma su tabla "Detalle".
 """
@@ -203,12 +204,45 @@ def agregar_actividades(path, tsv_path, personal_path, mapa):
     return len(t)
 
 
+def agregar_inicio(path, tsv_path, mapa):
+    """Pone en Inicio la lista de OFS tomada al empezar el día (todas las órdenes, cualquier estado).
+    Si ese día ya estaba, lo reemplaza. Devuelve cuántas filas quedaron del día."""
+    t = pd.read_csv(tsv_path, sep='\t', dtype=str, encoding='utf-8-sig').fillna('')
+    t = t[t['Orden de trabajo'] != '']
+    if not len(t): return 0
+    fechas = {dt.datetime.strptime(f, '%d/%m/%y').date() for f in t.Fecha}
+    wb = openpyxl.load_workbook(path)
+    ws = wb['Inicio']
+    cols = ENCABEZADOS['Inicio']
+    i_f = cols.index('Fecha')
+    for row in range(ws.max_row, 1, -1):
+        v = ws.cell(row, i_f + 1).value
+        if v is not None and (v.date() if isinstance(v, dt.datetime) else v) in fechas:
+            ws.delete_rows(row)
+    for r in t.itertuples(index=False):
+        r = dict(zip(t.columns, r))
+        fila = {'Cedula': r['Actividad'], 'Nombre': r['Recurso'], 'Franja': r['Intervalos de tiempo'],
+                'Fecha': dt.datetime.strptime(r['Fecha'], '%d/%m/%y').date(), 'Direccion': None,
+                'Tipo Actividad': r['Tipo de Actividad'], 'Subtipo de la orden': r['Subtipo de la Orden de Trabajo'],
+                'Orden': r['Orden de trabajo'], 'Tipo': mapa.get(r['Subtipo de la Orden de Trabajo']),
+                'Inicio': _hora(r['Inicio']), 'Fin': _hora(r['Fin']), 'Horas': None, 'Estado': r['Estado'], 'Nodo': r['Nodo'],
+                'Cuenta': _num(r['Número de cuenta']), 'Numero Reprogramacion': _num(r['Numero de Reprogramaciones'] or '0'),
+                'Causa 3': r['Código de causa 3 del IIMS'] or None}
+        ws.append([fila[c] for c in cols])
+        ws.cell(ws.max_row, i_f + 1).number_format = FORMATO_FECHA
+    wb.save(path)
+    return len(t)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'crear':
         crear(sys.argv[2])
     elif sys.argv[1] == 'calidad':
         n = agregar_calidad(sys.argv[2], open(sys.argv[3], encoding='utf-8').read(), dt.date.fromisoformat(sys.argv[4]), sys.argv[5])
         print('Calidad: filas nuevas', n)
+    elif sys.argv[1] == 'inicio':
+        # inicio <archivo.xlsx> <ofs.tsv> <excel de meses anteriores> ...
+        print('Inicio del día:', agregar_inicio(sys.argv[2], sys.argv[3], mapa_actividad(sys.argv[4:])))
     elif sys.argv[1] == 'actividades':
         # actividades <archivo.xlsx> <ofs.tsv> <Control_Personal.xlsx> <excel de meses anteriores> ...
         n = agregar_actividades(sys.argv[2], sys.argv[3], sys.argv[4], mapa_actividad(sys.argv[5:]))
