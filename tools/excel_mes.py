@@ -2,6 +2,7 @@
 
 Uso:
   python3 -m tools.excel_mes crear "<archivo.xlsx>"
+  python3 -m tools.excel_mes actividades "<archivo.xlsx>" "<ofs.tsv>" "<Control_Personal.xlsx>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes calidad "<archivo.xlsx>" "<correo.html>" <AAAA-MM-DD del correo> "<Control_Personal_y_Actividades reporte.xlsx>"
 El correo es "Garantías agenda del día — Ibagué" de Nicolás Pulgarín; se toma su tabla "Detalle".
 """
@@ -110,6 +111,14 @@ def _buscar(nombre, per):
     # Nombre incompleto en uno de los dos lados: todas las palabras del más corto están en el otro, y hay un solo candidato.
     t = set(k.split())
     c = [v for kk, v in per.items() if len(set(kk.split()) & t) >= 2 and (set(kk.split()) <= t or t <= set(kk.split()))]
+    if len(c) == 1: return c[0]
+    if c: return (None, None)
+    # Palabras con letras perdidas (DAZ por DÍAZ) o mal escritas (REINERO por REINERIO): cada palabra del nombre
+    # más corto se parece a una del otro; un solo candidato.
+    def parecidas(a, b):
+        return all(any(difflib.SequenceMatcher(None, x, y).ratio() >= 0.8 for y in b) for x in a)
+    c = [v for kk, v in per.items() if len(kk.split()) >= 2 and len(t) >= 2 and
+         (parecidas(kk.split(), t) if len(kk.split()) <= len(t) else parecidas(t, kk.split()))]
     return c[0] if len(c) == 1 else (None, None)
 
 
@@ -133,9 +142,74 @@ def agregar_calidad(path, html_txt, fecha, personal_path):
     return nuevas
 
 
+ESTADOS_ACTIVIDAD = ('Completado', 'No completado')   # como en los meses anteriores: sin canceladas ni suspendidas
+
+
+def mapa_actividad(excels):
+    """Subtipo de la orden -> Actividad (carpeta de OFS), tomado de las pestañas Actividades ya llenas."""
+    out = {}
+    for x in excels:
+        a = pd.read_excel(x, 'Actividades', usecols=['Subtipo Actividad', 'Actividad']).dropna()
+        for sub, g in a.groupby('Subtipo Actividad'):
+            out.setdefault(sub, g.Actividad.value_counts().index[0])
+    return out
+
+
+def _hora(x):
+    x = str(x).strip()
+    if not x or x == 'nan': return None
+    pm, am = x.upper().endswith('PM'), x.upper().endswith('AM')
+    h, m = x[:-2].strip().split(':')[:2] if (pm or am) else x.split(':')[:2]
+    h = int(h) % 12 + (12 if pm else 0) if (pm or am) else int(h)
+    return dt.time(h, int(m))
+
+
+def agregar_actividades(path, tsv_path, personal_path, mapa):
+    """Pone en Actividades las órdenes de un día leídas de la Vista de lista de OFS (TSV del comando F12).
+    Si ese día ya estaba, lo reemplaza. Devuelve cuántas filas quedaron del día."""
+    t = pd.read_csv(tsv_path, sep='\t', dtype=str, encoding='utf-8-sig').fillna('')
+    t = t[(t['Orden de trabajo'] != '') & t.Estado.isin(ESTADOS_ACTIVIDAD)]
+    if not len(t): return 0
+    fechas = {dt.datetime.strptime(f, '%d/%m/%y').date() for f in t.Fecha}
+    per = _personal(personal_path, min(fechas))
+    wb = openpyxl.load_workbook(path)
+    ws = wb['Actividades']
+    cols = ENCABEZADOS['Actividades']
+    i_f = cols.index('Fecha')
+    for row in range(ws.max_row, 1, -1):
+        v = ws.cell(row, i_f + 1).value
+        if v is not None and (v.date() if isinstance(v, dt.datetime) else v) in fechas:
+            ws.delete_rows(row)
+    for r in t.itertuples(index=False):
+        r = dict(zip(t.columns, r))
+        ced, sup = _buscar(r['Recurso'], per)
+        ini, fin = _hora(r['Inicio']), _hora(r['Fin'])
+        total = None
+        if ini and fin:
+            mins = (fin.hour * 60 + fin.minute) - (ini.hour * 60 + ini.minute)
+            total = dt.time(mins // 60, mins % 60) if mins >= 0 else None
+        fila = {'Cedula': ced, 'Tecnico': r['Recurso'], 'Franja': r['Intervalos de tiempo'],
+                'Fecha': dt.datetime.strptime(r['Fecha'], '%d/%m/%y').date(), 'Supervisor': sup,
+                'Tipo Actividad': r['Tipo de Actividad'], 'Subtipo Actividad': r['Subtipo de la Orden de Trabajo'],
+                'Orden': _num(r['Orden de trabajo'].split('_')[0]), 'Actividad': mapa.get(r['Subtipo de la Orden de Trabajo']),
+                'Inicio': ini, 'Fin': fin, 'Total': total, 'Estado': r['Estado'], 'Nodo': r['Nodo'],
+                'Cuenta': _num(r['Número de cuenta']), 'Reprogramacion': _num(r['Numero de Reprogramaciones'] or '0'),
+                'Causa': r['Código de causa 3 del IIMS'] or None}
+        ws.append([fila[c] for c in cols])
+        ws.cell(ws.max_row, i_f + 1).number_format = FORMATO_FECHA
+        for c in ('Inicio', 'Fin', 'Total'):
+            ws.cell(ws.max_row, cols.index(c) + 1).number_format = 'hh:mm:ss'
+    wb.save(path)
+    return len(t)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'crear':
         crear(sys.argv[2])
     elif sys.argv[1] == 'calidad':
         n = agregar_calidad(sys.argv[2], open(sys.argv[3], encoding='utf-8').read(), dt.date.fromisoformat(sys.argv[4]), sys.argv[5])
         print('Calidad: filas nuevas', n)
+    elif sys.argv[1] == 'actividades':
+        # actividades <archivo.xlsx> <ofs.tsv> <Control_Personal.xlsx> <excel de meses anteriores> ...
+        n = agregar_actividades(sys.argv[2], sys.argv[3], sys.argv[4], mapa_actividad(sys.argv[5:]))
+        print('Actividades del día:', n)

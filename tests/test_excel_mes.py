@@ -76,3 +76,54 @@ def test_nombre_incompleto_en_personal_se_cruza_si_es_unico():
     assert _buscar('EDILFONSO MEDINA TORRES', per) == (1, 'A')
     assert _buscar('FRANCISCO JAVIER OSORIO ANTOLINEZ', per) == (2, 'B')
     assert _buscar('JUAN PEREZ RUIZ', per) == (None, None)    # dos candidatos: no se adivina
+
+
+TSV = ('Actividad\tRecurso\tIntervalos de tiempo\tFecha\tDirección campo 1\tTipo de Actividad\tSubtipo de la Orden de Trabajo\t'
+       'Orden de trabajo\tZonas de trabajo\tInicio\tFin\tParametrizaciones\tEstado\tNodo\tNúmero de cuenta\t'
+       'Numero de Reprogramaciones\tCódigo de causa 3 del IIMS\n'
+       'x\tJUAN ANDRES SALCEDO\t07-13\t02/12/26\t\tMANTENIMIENTO FTTH\tMantenimiento FTTH\t9403135_L_CO_781\tZ\t07:10\t09:40\t\tCompletado\tKI3\t579\t1\t\n'
+       'x\tJUAN ANDRES SALCEDO\t13-18\t02/12/26\t\tMANTENIMIENTO FTTH\tMantenimiento FTTH\t9403136_L_CO_781\tZ\t\t\t\tNo completado\tKI3\t580\t0\tCLIENTE AUSENTE\n'
+       'x\tJUAN ANDRES SALCEDO\t13-18\t02/12/26\t\tMANTENIMIENTO FTTH\tMantenimiento FTTH\t9403137_L_CO_781\tZ\t\t\t\tCancelado\tKI3\t581\t0\t\n'
+       'x\tPEDRO NEL ANGARITA SALDA?A\tAlmuerzo 7\t02/12/26\t\tAlmuerzo\t\t\t\t12:00\t13:00\t\tCompletado\t\t\t\t\n')
+
+
+def test_agregar_actividades_filtra_convierte_y_reemplaza_el_dia(tmp_path):
+    from tools.excel_mes import agregar_actividades
+    f, p, tsv = tmp_path / 'dic.xlsx', tmp_path / 'personal.xlsx', tmp_path / 'ofs.tsv'
+    crear(f); personal(p); tsv.write_text(TSV, encoding='utf-8')
+    mapa = {'Mantenimiento FTTH': 'MANTENIMIENTO Y POSVENTAS  FTTH'}
+    assert agregar_actividades(f, tsv, p, mapa) == 2
+    assert agregar_actividades(f, tsv, p, mapa) == 2          # se reemplaza el día, no se duplica
+    a = pd.read_excel(f, 'Actividades')
+    assert len(a) == 2
+    r = a.set_index('Orden').loc[9403135]
+    assert (r.Tecnico, r.Franja, r.Estado, r.Actividad) == ('JUAN ANDRES SALCEDO', '07-13', 'Completado', 'MANTENIMIENTO Y POSVENTAS  FTTH')
+    assert (r.Cedula, r.Supervisor, r.Cuenta, r.Reprogramacion) == (1003313598, 'JEISSON EDELBER RIVAS SEGOVIA', 579, 1)
+    assert pd.Timestamp(r.Fecha) == pd.Timestamp('2026-12-02')
+    assert str(r.Total) == '02:30:00'
+    assert a.set_index('Orden').loc[9403136].Causa == 'CLIENTE AUSENTE'
+
+
+def test_mapa_actividad_sale_de_los_meses_anteriores(tmp_path):
+    from tools.excel_mes import mapa_actividad
+    x = tmp_path / 'oct.xlsx'
+    pd.DataFrame([{'Subtipo Actividad': 'BROWNFIELD', 'Actividad': 'BROWNFIELD'}, {'Subtipo Actividad': 'Arreglo Bidireccional', 'Actividad': 'Arreglos'},
+                  {'Subtipo Actividad': 'Arreglo Bidireccional', 'Actividad': None}]).to_excel(x, sheet_name='Actividades', index=False)
+    assert mapa_actividad([x]) == {'BROWNFIELD': 'BROWNFIELD', 'Arreglo Bidireccional': 'Arreglos'}
+
+
+def test_horas_en_formato_am_pm():
+    from tools.excel_mes import _hora
+    assert _hora('6:56 AM') == dt.time(6, 56)
+    assert _hora('1:05 PM') == dt.time(13, 5)
+    assert _hora('12:10 PM') == dt.time(12, 10)
+    assert _hora('12:10 AM') == dt.time(0, 10)
+    assert _hora('07:10') == dt.time(7, 10)
+    assert _hora('') is None
+
+
+def test_nombre_con_letras_perdidas_o_errores_de_digitacion():
+    from tools.excel_mes import _buscar, _clave
+    per = {_clave('MARTINEZ JOSE REINERIO'): (1, 'A'), _clave('DIAZ FABIAN ANDRES'): (2, 'B'), _clave('JOSE MARTINEZ RUIZ'): (3, 'C')}
+    assert _buscar('JOSE REINERO MARTINEZ BAUTISTA', per) == (1, 'A')
+    assert _buscar('DAZ HORTUA FABIN ANDRS', per) == (2, 'B')
