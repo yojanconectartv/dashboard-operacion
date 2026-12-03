@@ -43,6 +43,9 @@ for f in files:
     a = pd.read_excel(f, 'Actividades'); a['Fecha'] = fix_dates(a.Fecha); A.append(a)
     c = pd.read_excel(f, 'Calidad'); c['Fecha'] = c.Fecha.map(to_dt); C.append(c)
     s = pd.read_excel(f, 'Supervisiones'); s['Fecha'] = s.Fecha.map(to_dt); S.append(s)
+# Las pestañas vacías (un mes que apenas empieza) no se suman: mezclarían tipos y dañarían las fechas.
+lleno = lambda L: [x for x in L if len(x)] or L[:1]
+A, C, S, P = lleno(A), lleno(C), lleno(S), [x for x in P if len(x)]
 a = pd.concat(A).drop_duplicates(subset=['Orden', 'Fecha', 'Tecnico', 'Actividad', 'Estado'])
 c = pd.concat(C).drop_duplicates(subset=['Cuenta', 'Orden hoy', 'Fecha', 'Técnico garantía'])
 s = pd.concat(S).drop_duplicates(subset=['Orden', 'Fecha', 'Nombre', 'Inicio'])
@@ -66,7 +69,7 @@ n = len(c); c = c[c.Supervisor.notna() & c.Fecha.notna()].copy(); print('Garant�
 s['Sup'] = s.Nombre.map(sup_of)
 ps = (s.Tipo.astype(str) == 'Pymes') | s['Aptitud laboral'].astype(str).str.contains('Pymes')
 s = s[~ps & s.Sup.notna() & s.Fecha.notna()].copy()
-for d in (a, c, s): d['mes'] = d.Fecha.dt.strftime('%Y-%m')
+for d in (a, c, s): d['Fecha'] = pd.to_datetime(d.Fecha); d['mes'] = d.Fecha.dt.strftime('%Y-%m')
 
 def norm(x): return ' '.join(sorted(toks(x)))
 tn = {norm(t): t for t in a.Tecnico.unique()}
