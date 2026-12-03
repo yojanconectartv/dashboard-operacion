@@ -208,3 +208,11 @@ def test_presupuesto_toma_la_carpeta_del_tecnico_en_personal(tmp_path):
     d = pd.read_excel(f, 'Presupuesto').set_index('IDORDEN_DE_TRABAJO')
     assert d.at[1, 'CARPETA'] == 'Brownfield'
     assert d.at[2, 'CARPETA'] == '--'        # técnico que no está en personal: se deja como vino
+
+
+def test_codigos_sin_precio_conocidos_valen_cero(tmp_path):
+    from tools.excel_mes import mapa_precios
+    ant = tmp_path / 'oct.xlsx'
+    pd.DataFrame([dict(CODIGO='BRW1', Precio=300000)]).to_excel(ant, sheet_name='Presupuesto', index=False)
+    p = mapa_precios([ant])
+    assert p['NFXTOTEP'] == 0 and p['BRW1'] == 300000

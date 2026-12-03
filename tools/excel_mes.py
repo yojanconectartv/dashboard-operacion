@@ -275,9 +275,13 @@ def agregar_supervisiones(path, tsv_path, personal_path):
     return len(t)
 
 
+# Códigos que no pagan (confirmado por el usuario): precio 0, para que no salgan como "sin precio".
+PRECIOS_FIJOS = {'NFXTOTEP': 0}
+
+
 def mapa_precios(excels):
     """CODIGO -> Precio, tomado de las pestañas Presupuesto ya llenas (cada código tiene un solo precio)."""
-    out = {}
+    out = dict(PRECIOS_FIJOS)
     for x in excels:
         if 'Presupuesto' not in pd.ExcelFile(x).sheet_names: continue
         d = pd.read_excel(x, 'Presupuesto', usecols=['CODIGO', 'Precio']).dropna()
