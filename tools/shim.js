@@ -1,7 +1,7 @@
 /* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
-  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin'];
+  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin', 'sugerencias'];
   const store = {}; const calcs = {}; const subs = [];
   let params = {sup: 'Todos', mes: null};
   IDS.forEach((id) => { store[id] = {status: 'loading', data: []}; });
@@ -38,7 +38,7 @@
   const v = (window.DASH_VERSION || Date.now());
   IDS.forEach((id) => {
     fetch('data/' + id + '.json?v=' + v).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((rows) => { store[id] = {status: 'ok', data: Array.isArray(rows) ? rows : []}; fire(); })
+      .then((rows) => { store[id] = {status: 'ok', data: Array.isArray(rows) ? rows : (rows && typeof rows === 'object' ? [rows] : [])}; fire(); })
       .catch(() => { store[id] = {status: 'error', data: []}; fire(); });
   });
 })();

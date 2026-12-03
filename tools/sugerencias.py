@@ -50,10 +50,15 @@ def tasas(rend, asig, hoy):
     """Rendimiento esperado por (cedula, carpeta) para todos los técnicos asignados y todas las carpetas en juego."""
     ini = (pd.Timestamp(hoy.replace(day=1)) - pd.DateOffset(months=VENTANA_MESES - 1)).strftime('%Y-%m-%d')
     r = rend[(rend.dia >= ini) & (rend.dia <= hoy.isoformat())]
-    por = r.groupby(['cedula', 'carpeta']).agg(dias=('dia', 'nunique'), valor=('valor', 'sum'),
-                                               act=('actividades', 'sum'), comp=('completadas', 'sum'))
-    car = r.groupby('carpeta').agg(dias=('dia', 'size'), valor=('valor', 'sum'), act=('actividades', 'sum'), comp=('completadas', 'sum'))
-    dias_tc = r.groupby(['carpeta', 'cedula']).dia.nunique().groupby('carpeta').sum()
+    # Solo cuentan como días de rendimiento los que tienen facturación en esa carpeta: hay días con actividades
+    # registradas en una carpeta y facturadas en otra (p. ej. Instalaciones FTTH vs Brownfield).
+    rv = r[r.valor > 0]
+    por = rv.groupby(['cedula', 'carpeta']).agg(dias=('dia', 'nunique'), valor=('valor', 'sum'))
+    pa = r[r.actividades > 0].groupby(['cedula', 'carpeta']).agg(dias_a=('dia', 'nunique'), act=('actividades', 'sum'), comp=('completadas', 'sum'))
+    por = por.join(pa, how='left').fillna(0)
+    car = r.groupby('carpeta').agg(valor=('valor', 'sum'), act=('actividades', 'sum'), comp=('completadas', 'sum'))
+    dias_tc = rv.groupby(['carpeta', 'cedula']).dia.nunique().groupby('carpeta').sum()
+    dias_ta = r[r.actividades > 0].groupby(['carpeta', 'cedula']).dia.nunique().groupby('carpeta').sum()
     tec = r.groupby('cedula').agg(act=('actividades', 'sum'), comp=('completadas', 'sum'))
     ef_glob = r.completadas.sum() / r.actividades.sum() if r.actividades.sum() else 1.0
     carpetas = sorted(set(asig.carpeta) | set(car.index))
@@ -65,13 +70,15 @@ def tasas(rend, asig, hoy):
         for c in carpetas:
             if (ced, c) in por.index and por.at[(ced, c), 'dias'] >= HIST_MIN_DIAS:
                 p = por.loc[(ced, c)]
-                out.append(dict(cedula=ced, carpeta=c, valor_dia=p.valor / p.dias, act_dia=p.act / p.dias,
+                da = dias_ta.get(c, 0)
+                out.append(dict(cedula=ced, carpeta=c, valor_dia=p.valor / p.dias,
+                                act_dia=p.act / p.dias_a if p.dias_a else (car.at[c, 'act'] / da if da else 0.0),
                                 efect=p.comp / p.act if p.act else ef_glob, propio=True, sin_historial=False))
             else:
-                dc = dias_tc.get(c, 0)
+                dc, da = dias_tc.get(c, 0), dias_ta.get(c, 0)
                 vd = car.at[c, 'valor'] / dc if dc else 0.0
-                ad = car.at[c, 'act'] / dc if dc else 0.0
-                ec = car.at[c, 'comp'] / car.at[c, 'act'] if dc and car.at[c, 'act'] else ef_glob
+                ad = car.at[c, 'act'] / da if da else 0.0
+                ec = car.at[c, 'comp'] / car.at[c, 'act'] if c in car.index and car.at[c, 'act'] else ef_glob
                 out.append(dict(cedula=ced, carpeta=c, valor_dia=vd * ratio, act_dia=ad, efect=min(1.0, ec * ratio),
                                 propio=False, sin_historial=sin_hist))
     return pd.DataFrame(out, columns=['cedula', 'carpeta', 'valor_dia', 'act_dia', 'efect', 'propio', 'sin_historial'])

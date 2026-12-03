@@ -164,3 +164,14 @@ def test_ignora_datos_posteriores_a_hoy():
     c['rend'] = pd.concat([c['rend'], extra])
     s = sup(generar(hoy=HOY, **c))['situacion']
     assert s['cumpl_proy'] == pytest.approx(0.894, abs=1e-6)
+
+
+def test_dias_solo_con_actividades_no_cuentan_como_rendimiento_cero():
+    # El técnico 1 tiene 10 días de actividades en Y sin facturación ahí (se facturan en otra carpeta):
+    # su rendimiento en Y no puede salir $0 propio; se usa el promedio de la carpeta.
+    rend = pd.DataFrame(filas(1, Y, '2026-11', 10, 0) + filas(2, Y, '2026-11', 10, 1.0e6))
+    asig = pd.DataFrame([T(1, Y), T(2, Y)])
+    t = tasas(rend, asig, dt.date(2026, 11, 14))
+    r = t[(t.cedula == 1) & (t.carpeta == Y)].iloc[0]
+    assert not r.propio
+    assert r.valor_dia > 0
