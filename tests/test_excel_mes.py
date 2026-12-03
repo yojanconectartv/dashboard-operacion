@@ -168,3 +168,27 @@ def test_agregar_supervisiones_solo_ibague_y_reemplaza_el_dia(tmp_path):
         'JUAN ANDRES SALCEDO', 'Ibague', 'SUP - Instalaciones(1/100)', 'FTTH', 1, 'Ibague_B_Sur')
     assert str(r.Tiempo) == '00:54:00' and str(r.Inicio) == '09:23:00'
     assert s.set_index('Orden').loc[8859308].Causa == 'LIMPIEZA'
+
+
+def test_agregar_presupuesto_ibague_con_precio_y_supervisor(tmp_path):
+    from tools.excel_mes import agregar_presupuesto, mapa_precios
+    f, p, base, ant = tmp_path / 'dic.xlsx', tmp_path / 'personal.xlsx', tmp_path / 'base.xlsx', tmp_path / 'oct.xlsx'
+    crear(f); personal(p)
+    fila = lambda cod, fecha, ciudad, ced, orden: dict(CODIGO=cod, FECHA=pd.Timestamp(fecha), ALIADO='CONECTAR TV SAS', MOVIL='M', NOMBRE='X',
+                                                      CEDULA=ced, ELITE=None, CUENTA=1, T_USER='U', IDORDEN_DE_TRABAJO=orden, CODCIUDAD=ciudad,
+                                                      CODNODO='N', AREA='A', CECO='C', CLASE='K', FACTURADO=1, CANTIDAD_ACTIVIDAD=1,
+                                                      COMUNIDAD='C', MODULO='M', CARPETA='Brownfield', TIPO_TRABAJO='T', SUBTIPO_TRABAJO='S',
+                                                      FECHA_CIERRE=pd.Timestamp(fecha))
+    pd.DataFrame([fila('BRW1', '2026-12-01', 'IBA', 1003313598, 1), fila('BRW1', '2026-12-02', 'IBA', 1110520034, 2),
+                  fila('NUEVO', '2026-12-02', 'IBA', 1003313598, 3), fila('BRW1', '2026-12-02', 'CAL', 999, 4)]).to_excel(base, index=False)
+    pd.DataFrame([dict(CODIGO='BRW1', Precio=300000), dict(CODIGO='BRW1', Precio=300000)]).to_excel(ant, sheet_name='Presupuesto', index=False)
+    precios = mapa_precios([ant])
+    assert precios == {'BRW1': 300000}
+    n, sin_precio = agregar_presupuesto(f, base, p, precios)
+    assert (n, sin_precio) == (3, ['NUEVO'])
+    assert agregar_presupuesto(f, base, p, precios)[0] == 3          # reemplaza los días del archivo, no duplica
+    d = pd.read_excel(f, 'Presupuesto').set_index('IDORDEN_DE_TRABAJO')
+    assert len(d) == 3
+    assert (d.at[1, 'Precio'], d.at[1, 'Supervisor']) == (300000, 'JEISSON EDELBER RIVAS SEGOVIA')
+    assert d.at[2, 'Supervisor'] == 'ALEXANDER PEDRAZA MORA'
+    assert pd.isna(d.at[3, 'Precio'])

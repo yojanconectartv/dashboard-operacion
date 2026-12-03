@@ -5,6 +5,7 @@ Uso:
   python3 -m tools.excel_mes actividades "<archivo.xlsx>" "<ofs.tsv>" "<Control_Personal.xlsx>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes inicio "<archivo.xlsx>" "<ofs.tsv>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes supervisiones "<archivo.xlsx>" "<ofs_supervisiones.tsv>" "<Control_Personal.xlsx>"
+  python3 -m tools.excel_mes presupuesto "<archivo.xlsx>" "<Base_INFORME_CUENTA_*.xlsx>" "<Control_Personal.xlsx>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes calidad "<archivo.xlsx>" "<correo.html>" <AAAA-MM-DD del correo> "<Control_Personal_y_Actividades reporte.xlsx>"
 El correo es "Garantías agenda del día — Ibagué" de Nicolás Pulgarín; se toma su tabla "Detalle".
 """
@@ -274,6 +275,64 @@ def agregar_supervisiones(path, tsv_path, personal_path):
     return len(t)
 
 
+def mapa_precios(excels):
+    """CODIGO -> Precio, tomado de las pestañas Presupuesto ya llenas (cada código tiene un solo precio)."""
+    out = {}
+    for x in excels:
+        if 'Presupuesto' not in pd.ExcelFile(x).sheet_names: continue
+        d = pd.read_excel(x, 'Presupuesto', usecols=['CODIGO', 'Precio']).dropna()
+        for cod, g in d.groupby('CODIGO'):
+            out.setdefault(cod, int(g.Precio.value_counts().index[0]))
+    return out
+
+
+def _supervisor_por_cedula(path, fecha):
+    x = pd.ExcelFile(path)
+    out = {}
+    for h in [MESES[fecha.month - 1], MESES[fecha.month - 2], 'Hoja1']:
+        if h not in x.sheet_names: continue
+        d = pd.read_excel(x, h, usecols='L:P') if h == 'Hoja1' else pd.read_excel(x, h)
+        if not {'CEDULA', 'SUPERVISOR'} <= set(d.columns): continue
+        d = d[d.CEDULA.notna() & d.SUPERVISOR.notna()]
+        for r in d.itertuples():
+            try: out.setdefault(int(r.CEDULA), r.SUPERVISOR)
+            except (TypeError, ValueError): pass
+    return out
+
+
+def agregar_presupuesto(path, base_path, personal_path, precios, ciudad='IBA'):
+    """Pone en Presupuesto la facturación de Ibagué del consolidado de Viviana (Base_INFORME_CUENTA_*.xlsx).
+    Los días que trae el consolidado reemplazan a los que ya estaban. Devuelve (filas, códigos sin precio)."""
+    b = pd.read_excel(base_path, 0)
+    b = b[b.CODCIUDAD.astype(str).str.strip().str.upper() == ciudad].copy()
+    if not len(b): return 0, []
+    b['FECHA'] = pd.to_datetime(b.FECHA, errors='coerce')
+    b = b[b.FECHA.notna()]
+    fechas = set(b.FECHA.dt.date)
+    sup = _supervisor_por_cedula(personal_path, min(fechas))
+    wb = openpyxl.load_workbook(path)
+    ws = wb['Presupuesto']
+    cols = ENCABEZADOS['Presupuesto']
+    i_f = cols.index('FECHA')
+    for row in range(ws.max_row, 1, -1):
+        v = ws.cell(row, i_f + 1).value
+        if v is not None and (v.date() if isinstance(v, dt.datetime) else v) in fechas:
+            ws.delete_rows(row)
+    sin_precio = set()
+    for r in b.to_dict('records'):
+        r = {k: (None if (isinstance(v, float) and pd.isna(v)) or v is pd.NaT else v) for k, v in r.items()}
+        r['FECHA'] = r['FECHA'].date()
+        if isinstance(r.get('FECHA_CIERRE'), pd.Timestamp): r['FECHA_CIERRE'] = r['FECHA_CIERRE'].to_pydatetime()
+        r['Precio'] = precios.get(r['CODIGO'])
+        if r['Precio'] is None: sin_precio.add(r['CODIGO'])
+        try: r['Supervisor'] = sup.get(int(r['CEDULA']))
+        except (TypeError, ValueError): r['Supervisor'] = None
+        ws.append([r.get(c) for c in cols])
+        ws.cell(ws.max_row, i_f + 1).number_format = FORMATO_FECHA
+    wb.save(path)
+    return len(b), sorted(sin_precio)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'crear':
         crear(sys.argv[2])
@@ -286,6 +345,10 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'supervisiones':
         # supervisiones <archivo.xlsx> <ofs_supervisiones.tsv> <Control_Personal.xlsx>
         print('Supervisiones del día:', agregar_supervisiones(sys.argv[2], sys.argv[3], sys.argv[4]))
+    elif sys.argv[1] == 'presupuesto':
+        # presupuesto <archivo.xlsx> <Base_INFORME_CUENTA.xlsx> <Control_Personal.xlsx> <Seguimiento de meses anteriores.xlsx> ...
+        n, sp = agregar_presupuesto(sys.argv[2], sys.argv[3], sys.argv[4], mapa_precios(sys.argv[5:]))
+        print('Presupuesto (Ibagué):', n, 'filas; códigos sin precio:', sp or 'ninguno')
     elif sys.argv[1] == 'actividades':
         # actividades <archivo.xlsx> <ofs.tsv> <Control_Personal.xlsx> <excel de meses anteriores> ...
         n = agregar_actividades(sys.argv[2], sys.argv[3], sys.argv[4], mapa_actividad(sys.argv[5:]))
