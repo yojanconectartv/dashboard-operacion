@@ -25,11 +25,11 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .web-foot { text-align: center; font-size: 11.5px; color: var(--color-fg-muted); margin-top: 14px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script>window.DASH_VERSION = "02-12-2026_0928_PM";</script>
+<script>window.DASH_VERSION = "02-12-2026_1101_PM";</script>
 <script>/* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
-  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin'];
+  const IDS = ['resumen', 'tecnicos', 'carpetas', 'diario', 'supervisiones', 'sup_tipo', 'fact_tecnicos', 'fact_carpetas', 'carpeta_tecnicos', 'fact_carpeta_tecnicos', 'metas', 'inicio_fin', 'sugerencias'];
   const store = {}; const calcs = {}; const subs = [];
   let params = {sup: 'Todos', mes: null};
   IDS.forEach((id) => { store[id] = {status: 'loading', data: []}; });
@@ -66,7 +66,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
   const v = (window.DASH_VERSION || Date.now());
   IDS.forEach((id) => {
     fetch('data/' + id + '.json?v=' + v).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((rows) => { store[id] = {status: 'ok', data: Array.isArray(rows) ? rows : []}; fire(); })
+      .then((rows) => { store[id] = {status: 'ok', data: Array.isArray(rows) ? rows : (rows && typeof rows === 'object' ? [rows] : [])}; fire(); })
       .catch(() => { store[id] = {status: 'error', data: []}; fire(); });
   });
 })();
@@ -254,6 +254,15 @@ button.mt-row:hover { background: var(--ef-tint); }
 .ef-mtot:empty { display: none; }
 .ef-mtot b { color: var(--color-fg); font-weight: 600; }
 .ef-mtot .dh { margin-left: auto; font-size: 11.5px; }
+.sg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--g); }
+.sg-card { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
+.sg-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cds-gap-md); flex-wrap: wrap; }
+.sg-name { font-weight: var(--cds-font-weight-medium); }
+.sg-big { font-variant-numeric: tabular-nums; }
+.sg-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.sg-move { border-left: 3px solid var(--color-ok); padding: var(--cds-pad-sm) var(--cds-pad-md); background: rgba(31, 138, 76, .06); border-radius: 0 8px 8px 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.sg-move b { font-weight: var(--cds-font-weight-medium); }
+.sg-msg { color: var(--color-fg-muted); margin: 0; }
 </style>
 
 <div class="ef">
@@ -311,6 +320,12 @@ button.mt-row:hover { background: var(--ef-tint); }
       <span class="ef-tile-value dash-skeleton" id="t-fac">—</span>
       <span class="ef-tile-note" id="t-fac-note">Según la pestaña Presupuesto</span>
     </div>
+  </section>
+
+  <section class="ef-card" id="sugerencias">
+    <h2>Sugerencias de movimiento</h2>
+    <p class="ef-note" id="sg-note">Proyección al cierre del mes, bono proyectado (sin sombrilla) e intercambios de técnicos entre carpetas del mismo supervisor que lo suben de escalón sin bajar la efectividad.</p>
+    <div class="sg-list" id="sg-list" data-source="sugerencias"></div>
   </section>
 
   <section class="ef-card" id="equipo">
@@ -899,7 +914,58 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
 
-<p class="web-foot">Actualizado el 02/12/2026 09:28 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
+<script>
+(() => {
+  const el = document.getElementById('sg-list');
+  const pesos = (v) => '$ ' + Math.round(v).toLocaleString('es-CO');
+  const pct = (v) => (v * 100).toLocaleString('es-CO', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %';
+  const pct0 = (v) => Math.round(v * 100) + ' %';
+  const cls = {verde: 'ef-ok', ambar: 'ef-warn', rojo: 'ef-bad'};
+  const node = (tag, cl, text) => { const n = document.createElement(tag); if (cl) n.className = cl; if (text != null) n.textContent = text; return n; };
+  function tarjeta(s) {
+    const c = node('div', 'sg-card');
+    const x = s.situacion;
+    const top = node('div', 'sg-top');
+    top.append(node('span', 'sg-name', s.supervisor));
+    if (x) top.append(node('span', 'sg-big', 'Proyección ' + pct(x.cumpl_proy) + ' · bono ' + pesos(x.bono.total)));
+    c.append(top);
+    if (x) {
+      const sub = node('div', 'sg-sub');
+      sub.append(node('span', cls[x.bono.franja_efectividad], 'Efectividad ' + pct(x.efect_proy)));
+      sub.append(document.createTextNode(' · '));
+      sub.append(node('span', cls[x.bono.franja_calidad], x.calid == null ? 'Calidad sin dato' : 'Calidad ' + pct(x.calid)));
+      sub.append(document.createTextNode(' · Meta ' + pesos(x.meta) + ' · ' + x.dias_rest + ' días hábiles por delante'));
+      c.append(sub);
+      if (x.siguiente) c.append(node('div', 'sg-sub', 'Le faltan ' + pesos(x.falta_pesos) + ' para llegar a ' + pct0(x.siguiente.desde) + ' (bono ppto. ' + pesos(x.siguiente.bono) + ')'));
+    }
+    s.intercambios.forEach((i, k) => {
+      const m = node('div', 'sg-move');
+      m.append(node('b', null, (k ? 'Además, intercambiar' : 'Sugerencia: intercambiar')));
+      m.append(node('span', null, i.a + ' (' + i.de_a + ' → ' + i.de_b + ')'));
+      m.append(node('span', null, i.b + ' (' + i.de_b + ' → ' + i.de_a + ')'));
+      const signo = i.delta_prod >= 0 ? '+' : '−';
+      m.append(node('span', null, (k ? 'Con los dos: ' : 'Ganancia estimada: ') + signo + pesos(Math.abs(i.delta_prod)) + ' → ' + pct(i.cumpl) + ' → bono ' + pesos(i.bono.total)));
+      m.append(node('span', 'sg-sub', 'Efectividad ' + pct(x.efect_proy) + ' → ' + pct(i.efect) + ' · Calidad sin cambio'));
+      m.append(node('span', 'sg-sub', 'Por qué: ' + i.razon));
+      c.append(m);
+    });
+    if (!s.intercambios.length) c.append(node('p', 'sg-msg', s.mensaje));
+    return c;
+  }
+  dash.onData(() => {
+    const r = dash.data('sugerencias');
+    if (r.status === 'loading') return;
+    if (r.status !== 'ok' || !r.data.length) { el.replaceChildren(node('p', 'sg-msg', 'Sin sugerencias por ahora.')); return; }
+    const d = r.data[0];
+    if (d.estado !== 'ok' && !(d.supervisores || []).length) { el.replaceChildren(node('p', 'sg-msg', d.mensaje)); return; }
+    const sup = EF.sup();
+    const lista = d.supervisores.filter((s) => sup === 'Todos' || s.supervisor === sup);
+    el.replaceChildren(...(lista.length ? lista.map(tarjeta) : [node('p', 'sg-msg', 'Sin sugerencias para este supervisor.')]));
+  });
+})();
+</script>
+
+<p class="web-foot">Actualizado el 02/12/2026 11:01 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
 </div>
 </body>
 </html>
