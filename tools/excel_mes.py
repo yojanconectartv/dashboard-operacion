@@ -4,6 +4,7 @@ Uso:
   python3 -m tools.excel_mes crear "<archivo.xlsx>"
   python3 -m tools.excel_mes actividades "<archivo.xlsx>" "<ofs.tsv>" "<Control_Personal.xlsx>" "<Seguimiento de meses anteriores.xlsx>" ...
   python3 -m tools.excel_mes inicio "<archivo.xlsx>" "<ofs.tsv>" "<Seguimiento de meses anteriores.xlsx>" ...
+  python3 -m tools.excel_mes supervisiones "<archivo.xlsx>" "<ofs_supervisiones.tsv>" "<Control_Personal.xlsx>"
   python3 -m tools.excel_mes calidad "<archivo.xlsx>" "<correo.html>" <AAAA-MM-DD del correo> "<Control_Personal_y_Actividades reporte.xlsx>"
 El correo es "Garantías agenda del día — Ibagué" de Nicolás Pulgarín; se toma su tabla "Detalle".
 """
@@ -13,7 +14,7 @@ import html.parser
 import sys
 import openpyxl
 import pandas as pd
-from tools.comun import MESES, toks
+from tools.comun import MESES, ascii_up, toks
 
 ENCABEZADOS = {
     'Inicio': ['Cedula', 'Nombre', 'Franja', 'Fecha', 'Direccion', 'Tipo Actividad', 'Subtipo de la orden', 'Orden', 'Tipo', 'Inicio',
@@ -165,6 +166,12 @@ def _hora(x):
     return dt.time(h, int(m))
 
 
+def _duracion(ini, fin):
+    if not (ini and fin): return None
+    mins = (fin.hour * 60 + fin.minute) - (ini.hour * 60 + ini.minute)
+    return dt.time(mins // 60, mins % 60) if mins >= 0 else None
+
+
 def agregar_actividades(path, tsv_path, personal_path, mapa):
     """Pone en Actividades las órdenes de un día leídas de la Vista de lista de OFS (TSV del comando F12).
     Si ese día ya estaba, lo reemplaza. Devuelve cuántas filas quedaron del día."""
@@ -185,10 +192,7 @@ def agregar_actividades(path, tsv_path, personal_path, mapa):
         r = dict(zip(t.columns, r))
         ced, sup = _buscar(r['Recurso'], per)
         ini, fin = _hora(r['Inicio']), _hora(r['Fin'])
-        total = None
-        if ini and fin:
-            mins = (fin.hour * 60 + fin.minute) - (ini.hour * 60 + ini.minute)
-            total = dt.time(mins // 60, mins % 60) if mins >= 0 else None
+        total = _duracion(ini, fin)
         fila = {'Cedula': ced, 'Tecnico': r['Recurso'], 'Franja': r['Intervalos de tiempo'],
                 'Fecha': dt.datetime.strptime(r['Fecha'], '%d/%m/%y').date(), 'Supervisor': sup,
                 'Tipo Actividad': r['Tipo de Actividad'], 'Subtipo Actividad': r['Subtipo de la Orden de Trabajo'],
@@ -234,6 +238,42 @@ def agregar_inicio(path, tsv_path, mapa):
     return len(t)
 
 
+def agregar_supervisiones(path, tsv_path, personal_path):
+    """Pone en Supervisiones las visitas de supervisión de un día (cuenta SuperConectar de OFS), solo de Ibagué.
+    Si ese día ya estaba, lo reemplaza. Devuelve cuántas filas quedaron del día."""
+    t = pd.read_csv(tsv_path, sep='\t', dtype=str, encoding='utf-8-sig').fillna('')
+    t = t[t['Tipo de Actividad'].map(lambda x: ascii_up(x).startswith('SUPERVIS')) & (t.Ciudad.map(ascii_up) == 'IBAGUE')]
+    if not len(t): return 0
+    fechas = {dt.datetime.strptime(f, '%d/%m/%y').date() for f in t.Fecha}
+    per = _personal(personal_path, min(fechas))
+    wb = openpyxl.load_workbook(path)
+    ws = wb['Supervisiones']
+    cols = ENCABEZADOS['Supervisiones']
+    i_f = cols.index('Fecha')
+    for row in range(ws.max_row, 1, -1):
+        v = ws.cell(row, i_f + 1).value
+        if v is not None and (v.date() if isinstance(v, dt.datetime) else v) in fechas:
+            ws.delete_rows(row)
+    for r in t.itertuples(index=False):
+        r = dict(zip(t.columns, r))
+        ini, fin = _hora(r['Inicio']), _hora(r['Fin'])
+        fila = {'Cedula': _buscar(r['Recurso'], per)[0], 'Nombre': r['Recurso'], 'Intervalos': r['Intervalos de tiempo'],
+                'Fecha': dt.datetime.strptime(r['Fecha'], '%d/%m/%y').date(), 'Direccion': None,
+                'Tipo Actividad': 'Supervision', 'Subtipo': r['Subtipo de la Orden de Trabajo'],
+                'Orden': _num(r['Orden Original'].split('_')[0]), 'Zona': r['Zonas de trabajo'],
+                'Aptitud laboral': r['Aptitud laboral'] or None, 'Inicio': ini, 'Fin': fin, 'Tiempo': _duracion(ini, fin),
+                'Nodo': r['Nodo'], 'Cuenta': _num(r['Número de cuenta']),
+                'Reincidencias': _num(r['Numero de Reincidencias Serivicios'] or '0'),
+                'Reincidencias Garantia': _num(r['Numero de Reincidencias Calidad'] or '0'),
+                'Tipo': r['Tipo de Red'], 'Causa': r['Código de causa 3 del IIMS'] or None, 'Ciudad': 'Ibague'}
+        ws.append([fila[c] for c in cols])
+        ws.cell(ws.max_row, i_f + 1).number_format = FORMATO_FECHA
+        for c in ('Inicio', 'Fin', 'Tiempo'):
+            ws.cell(ws.max_row, cols.index(c) + 1).number_format = 'hh:mm:ss'
+    wb.save(path)
+    return len(t)
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'crear':
         crear(sys.argv[2])
@@ -243,6 +283,9 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'inicio':
         # inicio <archivo.xlsx> <ofs.tsv> <excel de meses anteriores> ...
         print('Inicio del día:', agregar_inicio(sys.argv[2], sys.argv[3], mapa_actividad(sys.argv[4:])))
+    elif sys.argv[1] == 'supervisiones':
+        # supervisiones <archivo.xlsx> <ofs_supervisiones.tsv> <Control_Personal.xlsx>
+        print('Supervisiones del día:', agregar_supervisiones(sys.argv[2], sys.argv[3], sys.argv[4]))
     elif sys.argv[1] == 'actividades':
         # actividades <archivo.xlsx> <ofs.tsv> <Control_Personal.xlsx> <excel de meses anteriores> ...
         n = agregar_actividades(sys.argv[2], sys.argv[3], sys.argv[4], mapa_actividad(sys.argv[5:]))

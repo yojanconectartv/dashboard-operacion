@@ -143,3 +143,28 @@ def test_agregar_inicio_copia_la_lista_de_la_manana_y_reemplaza_el_dia(tmp_path)
     assert (r.Nombre, r.Franja, r.Estado, r.Tipo, r['Tipo Actividad']) == ('JUAN ANDRES SALCEDO', '13-18', 'Pendiente',
                                                                            'MANTENIMIENTO Y POSVENTAS  FTTH', 'MANTENIMIENTO FTTH')
     assert pd.Timestamp(r.Fecha) == pd.Timestamp('2026-12-02')
+
+
+TSV_SUP = ('Actividad\tRecurso\tIntervalos de tiempo\tFecha\tDirección campo 1\tTipo de Actividad\tSubtipo de la Orden de Trabajo\t'
+           'Orden Original\tZonas de trabajo\tAptitud laboral\tInicio\tFin\tCiudad\tNodo\tNúmero de cuenta\t'
+           'Numero de Reincidencias Serivicios\tNumero de Reincidencias Calidad\tTipo de Red\tCódigo de causa 3 del IIMS\n'
+           'Supervision\tJUAN ANDRES SALCEDO\tall-day\t02/12/26\tCalle X\tSupervision\tINSTALACIONES FTTH\t483225787_O_CO_1381\tIbague_B_Sur\t'
+           'SUP - Instalaciones(1/100)\t9:23 AM\t10:17 AM\tIBAGUÉ\tNGL1\t60819389\t0\t1\tFTTH\t\n'
+           'Supervision\tADRIAN VERGARA CAAS\tall-day\t02/12/26\t\tSupervision\tINSTALACIONES FTTH\t483225788_O_CO_1381\tFlorencia_B\t\t\t\tFLORENCIA\tFIC\t1\t0\t0\tFTTH\t\n'
+           'Supervisión_\tJUAN ANDRES SALCEDO\tall-day\t02/12/26\t\tSupervisión_\tMANTENIMIENTO FTTH\t8859308_L_CO_1\tIbague_FTTH_2\t\t\t\tIbague\tKI3\t2\t0\t0\tFTTX\tLIMPIEZA\n'
+           'Almuerzo\tJUAN ANDRES SALCEDO\tAlmuerzo 7\t02/12/26\t\tAlmuerzo\t\t\t\t\t\t\t\t\t\t\t\t\t\n')
+
+
+def test_agregar_supervisiones_solo_ibague_y_reemplaza_el_dia(tmp_path):
+    from tools.excel_mes import agregar_supervisiones
+    f, p, tsv = tmp_path / 'dic.xlsx', tmp_path / 'personal.xlsx', tmp_path / 'sup.tsv'
+    crear(f); personal(p); tsv.write_text(TSV_SUP, encoding='utf-8')
+    assert agregar_supervisiones(f, tsv, p) == 2
+    assert agregar_supervisiones(f, tsv, p) == 2
+    s = pd.read_excel(f, 'Supervisiones')
+    assert len(s) == 2
+    r = s.set_index('Orden').loc[483225787]
+    assert (r.Nombre, r.Ciudad, r['Aptitud laboral'], r.Tipo, r['Reincidencias Garantia'], r.Zona) == (
+        'JUAN ANDRES SALCEDO', 'Ibague', 'SUP - Instalaciones(1/100)', 'FTTH', 1, 'Ibague_B_Sur')
+    assert str(r.Tiempo) == '00:54:00' and str(r.Inicio) == '09:23:00'
+    assert s.set_index('Orden').loc[8859308].Causa == 'LIMPIEZA'
