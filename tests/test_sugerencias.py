@@ -116,7 +116,9 @@ def test_pronto_en_el_mes():
 
 
 def test_fin_de_mes():
-    r = generar(hoy='2026-11-30', **caso())
+    c = caso()   # con datos hasta el último día hábil del mes
+    c['rend'] = pd.concat([c['rend'], pd.DataFrame(filas(1, X, '2026-11', 23, 1.0e6)).tail(1)])
+    r = generar(hoy='2026-11-30', **c)
     assert r['estado'] == 'fin_de_mes'
     assert r['mensaje'] == 'Ya no quedan días hábiles en el mes'
 
@@ -175,3 +177,12 @@ def test_dias_solo_con_actividades_no_cuentan_como_rendimiento_cero():
     r = t[(t.cedula == 1) & (t.carpeta == Y)].iloc[0]
     assert not r.propio
     assert r.valor_dia > 0
+
+
+def test_corre_en_la_manana_usa_el_ultimo_dia_con_datos():
+    # A las 7:15 a. m. aún no hay datos de hoy: la proyección debe ser la misma que con la fecha del último día con datos.
+    c = caso(a_en_y=1.0e6)
+    s = sup(generar(hoy='2026-11-16', **c))['situacion']   # 16 nov es festivo; 17 nov sería "hoy" sin datos
+    s2 = sup(generar(hoy='2026-11-17', **c))['situacion']
+    assert s2['cumpl_proy'] == pytest.approx(s['cumpl_proy'])
+    assert s2['dias_trans'] == s['dias_trans'] == 11

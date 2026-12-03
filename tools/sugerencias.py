@@ -157,7 +157,10 @@ def generar(rend, asig, metas, resumen, escala, hoy, festivos, previas=None):
         res.update(estado='sin_metas', mensaje=f'Faltan las metas de {nom_mes}')
         return res
     dm = next(iter(mm.values()))['dias_habiles']
-    dt_ = dias_habiles(mes_ini, hoy, festivos)
+    # Corte: último día del mes con datos (la actualización corre en la mañana, antes de que haya datos de hoy).
+    dias_mes = rend[rend.mes == mes].dia
+    corte = min(hoy, dt.date.fromisoformat(dias_mes.max())) if len(dias_mes) else hoy
+    dt_ = dias_habiles(mes_ini, corte, festivos)
     dr = max(0, dm - dt_)
     if dt_ < MIN_DIAS_TRANS:
         d3 = _dia_habil_n(mes_ini, MIN_DIAS_TRANS, festivos)
