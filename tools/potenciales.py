@@ -117,7 +117,7 @@ def _mensaje(sup, visitas, fecha, enlace):
         lineas.append(f'{i}. ' + ' · '.join(partes))
     lineas.append('Por favor registra en el archivo, en la columna "Observación del supervisor", cómo te fue con cada visita: '
                   'si se pudo agendar, si no hay troncal o cualquier otra novedad.')
-    lineas.append(f'Archivo: {enlace}')
+    lineas.append(f'Enlace del archivo (guárdalo, es el mismo todos los días): {enlace}')
     lineas.append('Gracias.')
     return '\n'.join(lineas)
 
