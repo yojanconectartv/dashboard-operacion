@@ -173,8 +173,9 @@ def migradas_de(excels):
 
 
 # Supervisores a los que se envía, y cómo están guardados en el WhatsApp de Yojan.
-CONTACTOS = {'Alexander Pedraza': 'ALEXANDER PEDRAZA MORA', 'Darwin Suárez': 'Darwin Corp c', 'Edwar Lozano': 'Lozano Duran EDWAR fernando',
-             'Juan Pablo Forero': 'Supervisor Juan Pablo', 'Oscar Pedrozo': 'Oscar Supervisor', 'William Reina': 'William Reina'}
+CONTACTOS = {'Alexander Pedraza': 'ALEXANDER PEDRAZA MORA Mora', 'Darwin Suárez': 'Darwin Corp C',
+             'Edwar Lozano': 'Lozano Duran EDWAR Fernando C', 'Juan Pablo Forero': 'Supervisor Juan Pablo C',
+             'Oscar Pedrozo': 'Oscar Supervisor C', 'William Reina': 'William Reina Corporativo C'}
 
 if __name__ == '__main__':
     # python3 -m tools.potenciales asignar <Potenciales.xlsx> <AAAA-MM-DD> <salida_mensajes.json> <enlace> <Seguimiento *.xlsx> ...
