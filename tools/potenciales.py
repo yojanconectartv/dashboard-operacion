@@ -262,8 +262,7 @@ def correo_resumen(r):
             f'<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Calibri,Arial;font-size:13px">'
             f'<tr><th {th}>Supervisor</th><th {th}>Gestionadas</th><th {th}>Resultado</th><th {th}>Acumulado</th>'
             f'<th {th}>Pendientes hoy</th><th {th}>Se le recordó</th></tr>{filas}</table>'
-            f'<p>Archivo: {r["total"]} cuentas, {r["migradas"]} ya migradas (ok), {r["gestionadas_total"]} visitas gestionadas en total '
-            f'y {r["libres"]} cuentas por asignar.</p><p>Gracias.</p><p>Yojan Corsy</p>')
+            f'<p>Gracias.</p><p>Yojan Corsy</p>')
     return asunto, html
 
 
