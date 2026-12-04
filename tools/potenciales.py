@@ -1,6 +1,7 @@
 """Gestión del archivo de potenciales Brownfield: organizarlo, marcar las cuentas ya migradas y asignar visitas diarias.
 
-Cada supervisor recibe cada día 5 visitas: 2 pymes y 3 masivo; las masivo de una misma troncal (misma zona).
+Cada supervisor tiene cada día 5 visitas pendientes: se le reenvían las que no ha gestionado y se completan con nuevas
+(2 pymes y masivo de una misma troncal). Si no gestionó ninguna, se le reenvían con un recordatorio.
 Si se acaban las pymes, se completa con masivo.
 """
 import datetime as dt
@@ -40,26 +41,32 @@ def _libres(o):
     return o[o.Novedades.isna() & o.Supervisor.isna()]
 
 
-def asignar_dia(o, supervisores, fecha, n_pymes=2, n_masivo=3):
-    """Asigna las visitas del día. Devuelve (archivo actualizado, {supervisor: [filas asignadas como dict]})."""
+def asignar_dia(o, supervisores, fecha, n_pymes=2, n_masivo=3, cupos=None, troncal_pref=None):
+    """Asigna las visitas del día. Devuelve (archivo actualizado, {supervisor: [filas asignadas como dict]}).
+    cupos: {supervisor: cuántas nuevas necesita} (por defecto n_pymes + n_masivo); troncal_pref: {supervisor: troncal}
+    para darle masivo cerca de las visitas que ya tiene pendientes."""
     o = o.copy()
+    cupos = cupos or {}
+    troncal_pref = troncal_pref or {}
     asign = {s: [] for s in supervisores}
     for s in supervisores:
+        total = cupos.get(s, n_pymes + n_masivo)
+        if total <= 0: continue
         lib = _libres(o)
         pym = lib[lib.Tipo == 'Pymes']
         # pymes: preferir las de un mismo nodo
         if pym.Nodo.notna().any():
             nodo = pym.Nodo.value_counts().index[0]
             pym = pd.concat([pym[pym.Nodo == nodo], pym[pym.Nodo != nodo]])
-        idx = list(pym.index[:n_pymes])
-        faltan = n_masivo + (n_pymes - len(idx))
+        idx = list(pym.index[:min(n_pymes, total)])
+        faltan = total - len(idx)
         mas = lib[(lib.Tipo != 'Pymes') & ~lib.index.isin(idx)]
-        if len(mas):
-            # la troncal con más cuentas libres (zona más grande primero); si no alcanza, la siguiente del mismo nodo
+        if len(mas) and faltan:
+            # la troncal preferida (donde ya tiene pendientes) o la que tenga más cuentas libres; luego el mismo nodo
             tr = mas.Troncal.value_counts()
-            t0 = tr.index[0]
+            t0 = troncal_pref.get(s) if troncal_pref.get(s) in tr.index else tr.index[0]
             nodo = mas[mas.Troncal == t0].Nodo.iloc[0]
-            orden = pd.concat([mas[mas.Troncal == t0], mas[(mas.Troncal != t0) & (mas.Nodo == nodo)], mas[mas.Nodo != nodo]])
+            orden = pd.concat([mas[mas.Troncal == t0], mas[(mas.Troncal != t0) & (mas.Nodo == nodo)], mas[(mas.Troncal != t0) & (mas.Nodo != nodo)]])
             idx += list(orden.index[:faltan])
         o.loc[idx, 'Supervisor'] = s
         o.loc[idx, 'Fecha asignación'] = fecha
@@ -104,16 +111,23 @@ def _fecha(v):
     return v
 
 
-def _mensaje(sup, visitas, fecha, enlace):
+def _mensaje(sup, visitas, fecha, enlace, recordatorio=False):
     nombre = sup.split()[0]
-    lineas = [f'Buenos días, {nombre}. Estas son tus {len(visitas)} visitas de potenciales Brownfield para hoy, '
-              f'{DIAS[fecha.weekday()]} {fecha.day} de {MESES[fecha.month - 1]}:']
+    dia = f'{DIAS[fecha.weekday()]} {fecha.day} de {MESES[fecha.month - 1]}'
+    if recordatorio:
+        lineas = [f'Buenos días, {nombre}. Aún no veo en el archivo la gestión de las visitas que te envié, así que te las reenvío. '
+                  'Necesito que hoy registres la gestión de cada una, por favor.',
+                  f'Tus {len(visitas)} visitas de potenciales Brownfield para hoy, {dia}:']
+    else:
+        lineas = [f'Buenos días, {nombre}. Estas son tus {len(visitas)} visitas de potenciales Brownfield para hoy, {dia}:']
     limpio = lambda x: ' '.join(str(x).split()) if x is not None and not (isinstance(x, float) and pd.isna(x)) else ''
     for i, v in enumerate(visitas, 1):
         tels = [t for t in (_tel(v.get(k)) for k in ('Teléfono 1', 'Teléfono 2', 'Teléfono 3')) if t and t.strip('0')]
         tels = ' / '.join(dict.fromkeys(tels))
         partes = [f"Cuenta {v['Cuenta']}", limpio(v['Nombre']), limpio(v['Dirección']), f"Tel. {tels or 'sin teléfono'}", v['Tipo']]
         if limpio(v.get('Troncal')): partes.append(f"Troncal {limpio(v['Troncal'])}")
+        f0 = _fecha(v.get('Fecha asignación'))
+        if isinstance(f0, dt.date) and f0 < fecha: partes.append(f'pendiente del {f0.day} {MESES[f0.month - 1][:3]}')
         lineas.append(f'{i}. ' + ' · '.join(partes))
     lineas.append('Por favor registra en el archivo, en la columna "Observación del supervisor", cómo te fue con cada visita: '
                   'si se pudo agendar, si no hay troncal o cualquier otra novedad.')
@@ -122,9 +136,11 @@ def _mensaje(sup, visitas, fecha, enlace):
     return '\n'.join(lineas)
 
 
-def asignar_archivo(path, fecha, supervisores, migradas, enlace):
+def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
     """Actualiza el Excel en su lugar (conserva lo que escribieron los supervisores): marca 'ok' las cuentas migradas,
-    asigna las visitas de `fecha` si aún no se han asignado, y devuelve {supervisor: mensaje de WhatsApp}."""
+    y deja a cada supervisor con `n_visitas` pendientes: conserva las que no ha gestionado (sin observación) y completa
+    con nuevas las que gestionó o ya se migraron. Si no gestionó ninguna, se le reenvían las mismas con un recordatorio.
+    Deja el archivo filtrado por supervisor. Devuelve {supervisor: mensaje de WhatsApp}."""
     wb = openpyxl.load_workbook(path)
     ws = wb.active
     cols = [c.value for c in ws[1]]
@@ -144,19 +160,46 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace):
             if t != v:
                 c = ws.cell(r, ix[k] + 1); c.value = t; c.number_format = '@'   # ws.cell(..., None) no borra la celda
     o['Fecha asignación'] = o['Fecha asignación'].map(_fecha)
-    if not (o['Fecha asignación'] == fecha).any():
-        o2, _ = asignar_dia(o.drop(columns='fila'), supervisores, fecha)
-        for i, s in o2[o2['Fecha asignación'] == fecha].Supervisor.items():
-            r = int(o.at[i, 'fila'])
+    vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
+    o['pendiente'] = o.Supervisor.notna() & o['Observación del supervisor'].map(vacia) & (o.Novedades != 'ok')
+    # cuántas nuevas necesita cada uno para completar 5 (las gestionadas o migradas se reemplazan)
+    cupos = {s: max(0, n_visitas - int((o.pendiente & (o.Supervisor == s)).sum())) for s in supervisores}
+    pref = {}
+    for s in supervisores:
+        t = o[o.pendiente & (o.Supervisor == s) & (o.Tipo != 'Pymes')].Troncal.dropna()
+        if len(t): pref[s] = t.mode().iloc[0]
+    if any(cupos.values()):
+        o2, _ = asignar_dia(o.drop(columns=['fila', 'pendiente']), supervisores, fecha, cupos=cupos, troncal_pref=pref)
+        nuevas = o2.Supervisor.notna() & o.Supervisor.isna()
+        for i in o2.index[nuevas]:
+            r, s = int(o.at[i, 'fila']), o2.at[i, 'Supervisor']
             ws.cell(r, ix['Supervisor'] + 1, s)
             c = ws.cell(r, ix['Fecha asignación'] + 1, fecha); c.number_format = 'yyyy-mm-dd'
-            o.at[i, 'Supervisor'], o.at[i, 'Fecha asignación'] = s, fecha
+            o.at[i, 'Supervisor'], o.at[i, 'Fecha asignación'], o.at[i, 'pendiente'] = s, fecha, True
+    _filtrar_por_supervisor(ws, ix['Supervisor'], [x for x in dict.fromkeys(o.Supervisor.dropna())])
     wb.save(path)
-    hoy = o[o['Fecha asignación'] == fecha].sort_values('fila')
-    # pymes primero, luego masivo, en el orden del archivo
-    hoy = pd.concat([hoy[hoy.Tipo == 'Pymes'], hoy[hoy.Tipo != 'Pymes']])
-    asign = {s: hoy[hoy.Supervisor == s].drop(columns='fila').to_dict('records') for s in supervisores}
-    return {s: _mensaje(s, v, fecha, enlace) for s, v in asign.items() if v}
+    msgs = {}
+    for s in supervisores:
+        v = o[o.pendiente & (o.Supervisor == s)].sort_values(['Fecha asignación', 'fila'])
+        if not len(v): continue
+        # las que vienen de días anteriores primero; en cada grupo, pymes primero
+        v = pd.concat([g.sort_values('Tipo', key=lambda t: t != 'Pymes', kind='stable') for _, g in v.groupby('Fecha asignación', sort=True)])
+        recordatorio = not (v['Fecha asignación'] == fecha).any()
+        msgs[s] = _mensaje(s, v.drop(columns=['fila', 'pendiente']).to_dict('records'), fecha, enlace, recordatorio)
+    return msgs
+
+
+def _filtrar_por_supervisor(ws, col0, supervisores):
+    """Deja el archivo filtrado en la columna Supervisor: solo se ven las visitas asignadas (gestionadas o no)."""
+    from openpyxl.worksheet.filters import FilterColumn, Filters
+    t = list(ws.tables.values())[0] if ws.tables else None
+    af = t.autoFilter if t is not None else ws.auto_filter
+    if t is not None and af is None:
+        from openpyxl.worksheet.filters import AutoFilter
+        t.autoFilter = af = AutoFilter(ref=t.ref)
+    af.filterColumn = [FilterColumn(colId=col0, filters=Filters(filter=list(supervisores)))]
+    for r in range(2, ws.max_row + 1):
+        ws.row_dimensions[r].hidden = ws.cell(r, col0 + 1).value is None
 
 
 def migradas_de(excels):

@@ -102,3 +102,81 @@ def test_mensaje_limpio_telefonos_y_troncal():
               'Teléfono 3': float('nan')}, Tipo='Pymes', Troncal=float('nan'))]
     m = _mensaje('Darwin Suárez', v, dt.date(2026, 12, 4), 'e')
     assert '1. Cuenta 1 · DUQUE SUMINISTROS · CR 8 51-12 · Tel. 3150635354 · Pymes\n' in m
+
+
+def _obs(f, dia, n_por_sup):
+    """Escribe una observación en las primeras n visitas de cada supervisor asignadas en `dia`."""
+    import openpyxl
+    wb = openpyxl.load_workbook(f); ws = wb.active
+    cols = [c.value for c in ws[1]]
+    iS, iF, iO = (cols.index(c) + 1 for c in ('Supervisor', 'Fecha asignación', 'Observación del supervisor'))
+    hechas = {}
+    for r in range(2, ws.max_row + 1):
+        s, fe = ws.cell(r, iS).value, ws.cell(r, iF).value
+        if s and fe and fe.date() == dia and hechas.get(s, 0) < n_por_sup.get(s, 0):
+            ws.cell(r, iO, 'No contesta'); hechas[s] = hechas.get(s, 0) + 1
+    wb.save(f)
+
+
+def _visitas(f, sup):
+    d = pd.read_excel(f)
+    return d[d.Supervisor == sup]
+
+
+def test_reemplaza_solo_las_gestionadas_y_conserva_las_gestionadas_en_el_archivo(tmp_path):
+    from tools.potenciales import asignar_archivo
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    _obs(f, d1, {'Darwin Suárez': 3, 'William Reina': 5})
+    msgs = asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    v = _visitas(f, 'Darwin Suárez')
+    assert len(v) == 8                                            # 5 del día 1 (3 gestionadas) + 3 nuevas
+    assert v['Observación del supervisor'].notna().sum() == 3     # las gestionadas siguen en el archivo
+    nuevas = v[pd.to_datetime(v['Fecha asignación']).dt.date == d2]
+    assert len(nuevas) == 3
+    m = msgs['Darwin Suárez']
+    pend = v[v['Observación del supervisor'].isna()]
+    assert all(f'Cuenta {c} ' in m for c in pend.Cuenta) and m.count('Cuenta ') == 5
+    assert 'pendiente' in m                                       # las que vienen de ayer se marcan
+    assert len(_visitas(f, 'William Reina')) == 10                # gestionó todas: 5 nuevas
+    assert 'Aún no veo' not in msgs['William Reina']
+
+
+def test_sin_gestion_reenvia_las_mismas_con_recordatorio(tmp_path):
+    from tools.potenciales import asignar_archivo
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    m1 = asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    msgs = asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    assert len(_visitas(f, 'Darwin Suárez')) == 5                 # no se le asignan nuevas
+    m = msgs['Darwin Suárez']
+    cuentas = lambda t: sorted(l.split(' · ')[0].split()[-1] for l in t.splitlines() if ' · ' in l)
+    assert cuentas(m) == cuentas(m1['Darwin Suárez'])
+    assert 'Aún no veo' in m
+    assert asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e') == msgs   # repetir el día no cambia nada
+
+
+def test_cuenta_migrada_sale_de_pendientes_y_se_reemplaza(tmp_path):
+    from tools.potenciales import asignar_archivo
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    c = int(_visitas(f, 'Darwin Suárez').Cuenta.iloc[0])
+    msgs = asignar_archivo(f, d2, SUPS, migradas={c}, enlace='e')
+    assert f'Cuenta {c} ' not in msgs['Darwin Suárez'] and msgs['Darwin Suárez'].count('Cuenta ') == 5
+
+
+def test_archivo_queda_filtrado_por_supervisor(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo
+    f = _archivo(tmp_path)
+    asignar_archivo(f, dt.date(2026, 12, 4), SUPS, migradas=set(), enlace='e')
+    ws = openpyxl.load_workbook(f).active
+    cols = [c.value for c in ws[1]]
+    iS = cols.index('Supervisor') + 1
+    for r in range(2, ws.max_row + 1):
+        assert ws.row_dimensions[r].hidden == (ws.cell(r, iS).value is None)
+    t = list(ws.tables.values())[0]
+    fc = t.autoFilter.filterColumn
+    assert len(fc) == 1 and fc[0].colId == iS - 1 and set(fc[0].filters.filter) == set(SUPS)
