@@ -180,3 +180,27 @@ def test_archivo_queda_filtrado_por_supervisor(tmp_path):
     t = list(ws.tables.values())[0]
     fc = t.autoFilter.filterColumn
     assert len(fc) == 1 and fc[0].colId == iS - 1 and set(fc[0].filters.filter) == set(SUPS)
+
+
+def test_resumen_cuenta_lo_gestionado_desde_el_envio_anterior_y_lo_guarda_en_hoja_gestion(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo, resumen_gestion, correo_resumen
+    f = _archivo(tmp_path)
+    d1, d2, d3 = dt.date(2026, 12, 4), dt.date(2026, 12, 5), dt.date(2026, 12, 7)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    _obs(f, d1, {'Darwin Suárez': 3})
+    asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    r = resumen_gestion(f, d2, SUPS)
+    assert r['desde'] == d1
+    assert r['sup']['Darwin Suárez']['gestionadas'] == 3 and r['sup']['Darwin Suárez']['detalle'] == {'No contesta': 3}
+    assert r['sup']['William Reina']['gestionadas'] == 0 and r['sup']['William Reina']['recordatorio']
+    assert r['sup']['Darwin Suárez']['pendientes'] == 5
+    ws = openpyxl.load_workbook(f)['Gestión']
+    assert ws.max_row == 4                                  # encabezado + 3
+    # al día siguiente solo cuenta lo nuevo
+    _obs(f, d1, {'William Reina': 2})
+    asignar_archivo(f, d3, SUPS, migradas=set(), enlace='e')
+    r = resumen_gestion(f, d3, SUPS)
+    assert r['desde'] == d2 and r['sup']['Darwin Suárez']['gestionadas'] == 0 and r['sup']['William Reina']['gestionadas'] == 2
+    asunto, html = correo_resumen(r)
+    assert asunto.startswith('Avance Brownfield asignadas') and 'William' in html and '<table' in html

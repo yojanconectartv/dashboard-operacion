@@ -162,6 +162,7 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
     o['Fecha asignación'] = o['Fecha asignación'].map(_fecha)
     vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
     o['pendiente'] = o.Supervisor.notna() & o['Observación del supervisor'].map(vacia) & (o.Novedades != 'ok')
+    _registrar_gestion(wb, o, fecha)
     # cuántas nuevas necesita cada uno para completar 5 (las gestionadas o migradas se reemplazan)
     cupos = {s: max(0, n_visitas - int((o.pendiente & (o.Supervisor == s)).sum())) for s in supervisores}
     pref = {}
@@ -187,6 +188,83 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
         recordatorio = not (v['Fecha asignación'] == fecha).any()
         msgs[s] = _mensaje(s, v.drop(columns=['fila', 'pendiente']).to_dict('records'), fecha, enlace, recordatorio)
     return msgs
+
+
+def _hoja(wb, nombre, encabezado):
+    if nombre in wb.sheetnames: return wb[nombre]
+    ws = wb.create_sheet(nombre); ws.append(encabezado)
+    for i, w in enumerate([12, 20, 50, 14, 14][:len(encabezado)], 1): ws.column_dimensions[get_column_letter(i)].width = w
+    return ws
+
+
+def _registrar_gestion(wb, o, fecha):
+    """Hoja 'Gestión': cada visita gestionada, con el día del envío en que se vio la observación por primera vez.
+    Hoja 'Envíos': las fechas de cada envío (para saber desde cuándo contar)."""
+    g = _hoja(wb, 'Gestión', ['Cuenta', 'Supervisor', 'Observación', 'Fecha asignación', 'Registrada al envío del'])
+    vistas = {r[0] for r in g.iter_rows(min_row=2, values_only=True)}
+    hechas = o[o.Supervisor.notna() & ~o.pendiente & o['Observación del supervisor'].notna()]
+    for i, r in hechas.iterrows():
+        if r['Cuenta'] in vistas: continue
+        g.append([r['Cuenta'], r['Supervisor'], r['Observación del supervisor'], r['Fecha asignación'], fecha])
+        for c in (g.cell(g.max_row, 4), g.cell(g.max_row, 5)): c.number_format = 'yyyy-mm-dd'
+    nueva = 'Envíos' not in wb.sheetnames
+    e = _hoja(wb, 'Envíos', ['Fecha'])
+    if nueva:   # archivo que ya venía con envíos: se toman de las fechas de asignación
+        for f0 in sorted({x for x in o['Fecha asignación'].dropna() if isinstance(x, dt.date) and x < fecha}):
+            e.append([f0]); e.cell(e.max_row, 1).number_format = 'yyyy-mm-dd'
+    if fecha not in {_fecha(v) for (v,) in e.iter_rows(min_row=2, values_only=True)}:
+        e.append([fecha]); e.cell(e.max_row, 1).number_format = 'yyyy-mm-dd'
+
+
+def _tipo_obs(x):
+    return str(x).split('(')[0].strip() or 'Otra'
+
+
+def resumen_gestion(path, fecha, supervisores):
+    """Lo que gestionó cada supervisor desde el envío anterior, sus pendientes de hoy y cómo va el archivo."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    d = pd.DataFrame(list(wb['Potenciales'].iter_rows(min_row=2, values_only=True)) if 'Potenciales' in wb.sheetnames else
+                     list(wb.worksheets[0].iter_rows(min_row=2, values_only=True)), columns=COLUMNAS)
+    g = pd.DataFrame(list(wb['Gestión'].iter_rows(min_row=2, values_only=True)),
+                     columns=['Cuenta', 'Supervisor', 'Observación', 'Fecha asignación', 'Envío'])
+    envios = sorted({_fecha(v) for (v,) in wb['Envíos'].iter_rows(min_row=2, values_only=True)})
+    g['Envío'] = g['Envío'].map(_fecha)
+    d['Fecha asignación'] = d['Fecha asignación'].map(_fecha)
+    vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
+    pend = d.Supervisor.notna() & d['Observación del supervisor'].map(vacia) & (d.Novedades != 'ok')
+    out = {'fecha': fecha, 'desde': max([e for e in envios if e < fecha], default=None), 'sup': {},
+           'libres': int((d.Supervisor.isna() & (d.Novedades != 'ok')).sum()), 'migradas': int((d.Novedades == 'ok').sum()),
+           'total': len(d), 'gestionadas_total': len(g)}
+    for s in supervisores:
+        hoy = g[(g.Supervisor == s) & (g['Envío'] == fecha)]
+        p = d[pend & (d.Supervisor == s)]
+        out['sup'][s] = {'gestionadas': len(hoy), 'detalle': hoy.Observación.map(_tipo_obs).value_counts().to_dict(),
+                         'acumuladas': int((g.Supervisor == s).sum()), 'pendientes': len(p),
+                         'recordatorio': bool(len(p)) and not (p['Fecha asignación'] == fecha).any()}
+    return out
+
+
+def correo_resumen(r):
+    f, desde = r['fecha'], r['desde']
+    fdia = lambda x: f'{DIAS[x.weekday()]} {x.day} de {MESES[x.month - 1]}'
+    asunto = f'Avance Brownfield asignadas - {fdia(f)}'
+    periodo = f'desde el envío del {fdia(desde)}' if desde else 'hasta hoy'
+    filas = ''
+    for s, v in r['sup'].items():
+        det = ', '.join(f'{k}: {n}' for k, n in v['detalle'].items()) or '-'
+        filas += (f'<tr><td>{s}</td><td style="text-align:center">{v["gestionadas"]}</td><td>{det}</td>'
+                  f'<td style="text-align:center">{v["acumuladas"]}</td><td style="text-align:center">{v["pendientes"]}</td>'
+                  f'<td style="text-align:center">{"Sí" if v["recordatorio"] else "No"}</td></tr>')
+    tot = sum(v['gestionadas'] for v in r['sup'].values())
+    th = 'style="background:#1f4e79;color:#fff;padding:4px 8px"'
+    html = (f'<p>Buenos días, Nicolás.</p><p>Este es el avance de las visitas Brownfield asignadas a los supervisores '
+            f'({periodo}): <b>{tot} visitas gestionadas</b>.</p>'
+            f'<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Calibri,Arial;font-size:13px">'
+            f'<tr><th {th}>Supervisor</th><th {th}>Gestionadas</th><th {th}>Resultado</th><th {th}>Acumulado</th>'
+            f'<th {th}>Pendientes hoy</th><th {th}>Se le recordó</th></tr>{filas}</table>'
+            f'<p>Archivo: {r["total"]} cuentas, {r["migradas"]} ya migradas (ok), {r["gestionadas_total"]} visitas gestionadas en total '
+            f'y {r["libres"]} cuentas por asignar.</p><p>Gracias.</p><p>Yojan Corsy</p>')
+    return asunto, html
 
 
 def _filtrar_por_supervisor(ws, col0, supervisores):
@@ -220,6 +298,9 @@ CONTACTOS = {'Alexander Pedraza': 'ALEXANDER PEDRAZA MORA Mora', 'Darwin Suárez
              'Edwar Lozano': 'Lozano Duran EDWAR Fernando C', 'Juan Pablo Forero': 'Supervisor Juan Pablo C',
              'Oscar Pedrozo': 'Oscar Supervisor C', 'William Reina': 'William Reina Corporativo C'}
 
+# A quién se le envía cada mañana el resumen de la gestión.
+CORREO_RESUMEN = 'nicolas.pulgarin@grupoconectar.co'
+
 if __name__ == '__main__':
     # python3 -m tools.potenciales asignar <Potenciales.xlsx> <AAAA-MM-DD> <salida_mensajes.json> <enlace> <Seguimiento *.xlsx> ...
     import json
@@ -227,4 +308,9 @@ if __name__ == '__main__':
     msgs = asignar_archivo(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS), migradas_de(seg), enlace)
     json.dump([{'supervisor': s, 'contacto_whatsapp': CONTACTOS[s], 'mensaje': m} for s, m in msgs.items()],
               open(salida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    r = resumen_gestion(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS))
+    asunto, html = correo_resumen(r)
+    json.dump({'para': CORREO_RESUMEN, 'asunto': asunto, 'html': html,
+               'resumen': {s: {k: v for k, v in x.items()} for s, x in r['sup'].items()}, 'libres': r['libres']},
+              open(salida.rsplit('.', 1)[0] + '_correo.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
     print(len(msgs), 'mensajes')
