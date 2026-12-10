@@ -81,7 +81,7 @@ from openpyxl.utils import get_column_letter
 
 ANCHOS = {'Cuenta': 11, 'Nombre': 26, 'Dirección': 38, 'Teléfono 1': 13, 'Teléfono 2': 13, 'Teléfono 3': 13, 'Tipo': 9, 'Edificio': 24,
           'Nodo': 7, 'Troncal': 9, 'Novedades': 11, 'Supervisor': 18, 'Fecha asignación': 14, 'Observación del supervisor': 40}
-OPCIONES = '"Agendada,No hay troncal,No contesta,No interesado,Dirección errada,Otra (escribir)"'
+OPCIONES = '"Agendada,OK,Razonada,No hay troncal,No contesta,No interesado,Dirección errada,Otra (escribir)"'
 DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
 MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
@@ -136,6 +136,11 @@ def _mensaje(sup, visitas, fecha, enlace, recordatorio=False):
     return '\n'.join(lineas)
 
 
+def _sin_tildes(x):
+    import unicodedata
+    return ' '.join(unicodedata.normalize('NFKD', str(x)).encode('ascii', 'ignore').decode().lower().split())
+
+
 def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
     """Actualiza el Excel en su lugar (conserva lo que escribieron los supervisores): marca 'ok' las cuentas migradas,
     y deja a cada supervisor con `n_visitas` pendientes: conserva las que no ha gestionado (sin observación) y completa
@@ -148,6 +153,11 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
     filas = []
     for r in range(2, ws.max_row + 1):
         filas.append({c: ws.cell(r, ix[c] + 1).value for c in COLUMNAS} | {'fila': r})
+        # nombre de supervisor reescrito a mano (sin tilde, otras mayúsculas, espacios): se deja el nombre oficial
+        s = filas[-1]['Supervisor']
+        if isinstance(s, str) and s not in supervisores:
+            oficial = {_sin_tildes(x): x for x in supervisores}.get(_sin_tildes(s))
+            if oficial: ws.cell(r, ix['Supervisor'] + 1, oficial); filas[-1]['Supervisor'] = oficial
     o = pd.DataFrame(filas)
     for r in o.itertuples():
         if r.Cuenta in migradas and r.Novedades != 'ok':
@@ -178,6 +188,7 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
             c = ws.cell(r, ix['Fecha asignación'] + 1, fecha); c.number_format = 'yyyy-mm-dd'
             o.at[i, 'Supervisor'], o.at[i, 'Fecha asignación'], o.at[i, 'pendiente'] = s, fecha, True
     _filtrar_por_supervisor(ws, ix['Supervisor'], [x for x in dict.fromkeys(o.Supervisor.dropna())])
+    _lista_observacion(ws, ix['Observación del supervisor'])
     wb.save(path)
     msgs = {}
     for s in supervisores:
@@ -188,6 +199,18 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
         recordatorio = not (v['Fecha asignación'] == fecha).any()
         msgs[s] = _mensaje(s, v.drop(columns=['fila', 'pendiente']).to_dict('records'), fecha, enlace, recordatorio)
     return msgs
+
+
+def _lista_observacion(ws, i_obs):
+    """Deja en la columna de observación la lista de opciones vigente (archivos hechos con una lista anterior)."""
+    from openpyxl.worksheet.datavalidation import DataValidation
+    col = get_column_letter(i_obs + 1)
+    dvs = [dv for dv in ws.data_validations.dataValidation if str(dv.sqref).startswith(col)]
+    if dvs:
+        for dv in dvs: dv.formula1 = OPCIONES
+    else:
+        dv = DataValidation(type='list', formula1=OPCIONES, allow_blank=True, showErrorMessage=False)
+        ws.add_data_validation(dv); dv.add(f'{col}2:{col}{ws.max_row}')
 
 
 def _hoja(wb, nombre, encabezado):
@@ -223,8 +246,10 @@ def _tipo_obs(x):
 def resumen_gestion(path, fecha, supervisores):
     """Lo que gestionó cada supervisor desde el envío anterior, sus pendientes de hoy y cómo va el archivo."""
     wb = openpyxl.load_workbook(path, read_only=True)
-    d = pd.DataFrame(list(wb['Potenciales'].iter_rows(min_row=2, values_only=True)) if 'Potenciales' in wb.sheetnames else
-                     list(wb.worksheets[0].iter_rows(min_row=2, values_only=True)), columns=COLUMNAS)
+    wp = wb['Potenciales'] if 'Potenciales' in wb.sheetnames else wb.worksheets[0]
+    filas = list(wp.iter_rows(values_only=True))
+    ix = [list(filas[0]).index(c) for c in COLUMNAS]          # ignora columnas extra agregadas a mano
+    d = pd.DataFrame([[r[i] if i < len(r) else None for i in ix] for r in filas[1:]], columns=COLUMNAS)
     g = pd.DataFrame(list(wb['Gestión'].iter_rows(min_row=2, values_only=True)),
                      columns=['Cuenta', 'Supervisor', 'Observación', 'Fecha asignación', 'Envío'])
     envios = sorted({_fecha(v) for (v,) in wb['Envíos'].iter_rows(min_row=2, values_only=True)})

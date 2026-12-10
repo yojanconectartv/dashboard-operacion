@@ -204,3 +204,52 @@ def test_resumen_cuenta_lo_gestionado_desde_el_envio_anterior_y_lo_guarda_en_hoj
     assert r['desde'] == d2 and r['sup']['Darwin Suárez']['gestionadas'] == 0 and r['sup']['William Reina']['gestionadas'] == 2
     asunto, html = correo_resumen(r)
     assert asunto.startswith('Avance Brownfield asignadas') and 'William' in html and '<table' in html
+
+
+def test_lista_de_observacion_incluye_ok_y_razonada_tambien_en_archivo_existente(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo, guardar
+    f = _archivo(tmp_path)
+    ws = openpyxl.load_workbook(f).active
+    assert any('OK' in dv.formula1 and 'Razonada' in dv.formula1 for dv in ws.data_validations.dataValidation)
+    # archivo hecho antes del cambio: lista vieja -> se actualiza al asignar
+    wb = openpyxl.load_workbook(f); ws = wb.active
+    for dv in ws.data_validations.dataValidation: dv.formula1 = '"Agendada,No contesta"'
+    wb.save(f)
+    asignar_archivo(f, dt.date(2026, 12, 4), SUPS, migradas=set(), enlace='e')
+    dvs = openpyxl.load_workbook(f).active.data_validations.dataValidation
+    assert len(dvs) == 1 and 'OK' in dvs[0].formula1 and 'Razonada' in dvs[0].formula1 and 'Agendada' in dvs[0].formula1
+
+
+def test_tolera_columnas_extra_agregadas_a_mano(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo, resumen_gestion
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    _obs(f, d1, {'Darwin Suárez': 2})
+    wb = openpyxl.load_workbook(f); ws = wb.active
+    c = ws.max_column + 1
+    ws.cell(1, c, 'Columna1'); ws.cell(2, c, 'razonada'); wb.save(f)
+    msgs = asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    r = resumen_gestion(f, d2, SUPS)
+    assert r['sup']['Darwin Suárez']['gestionadas'] == 2 and msgs['Darwin Suárez'].count('Cuenta ') == 5
+    assert openpyxl.load_workbook(f).active.cell(2, c).value == 'razonada'
+
+
+def test_supervisor_escrito_sin_tilde_se_reconoce(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo, resumen_gestion
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    _obs(f, d1, {'Darwin Suárez': 2})
+    wb = openpyxl.load_workbook(f); ws = wb.active
+    iS = [c.value for c in ws[1]].index('Supervisor') + 1
+    for r in range(2, ws.max_row + 1):
+        if ws.cell(r, iS).value == 'Darwin Suárez': ws.cell(r, iS, 'Darwin Suarez')
+    wb.save(f)
+    msgs = asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    assert resumen_gestion(f, d2, SUPS)['sup']['Darwin Suárez']['gestionadas'] == 2
+    d = _visitas(f, 'Darwin Suárez')
+    assert len(d) == 7 and msgs['Darwin Suárez'].count('Cuenta ') == 5 and len(_visitas(f, 'Darwin Suarez')) == 0
