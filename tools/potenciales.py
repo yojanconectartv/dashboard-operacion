@@ -8,7 +8,14 @@ import datetime as dt
 import pandas as pd
 
 COLUMNAS = ['Cuenta', 'Nombre', 'Dirección', 'Teléfono 1', 'Teléfono 2', 'Teléfono 3', 'Tipo', 'Edificio', 'Nodo', 'Troncal',
-            'Novedades', 'Supervisor', 'Fecha asignación', 'Observación del supervisor']
+            'Supervisor', 'Fecha asignación', 'Observación del supervisor', 'Estado']
+# Estado: resultado de la migración Brownfield según las bases (Seguimiento Operacion): 'Completado' si la cuenta ya se
+# migró; 'No completado' si a la cuenta asignada se le hizo la visita Brownfield (desde su fecha de asignación) y no se
+# completó; vacío si aún no hay visita. Lo llena el script; los supervisores solo escriben en 'Observación del supervisor'.
+COMPLETADO, NO_COMPLETADO = 'Completado', 'No completado'
+# Contraseña con la que queda protegida la hoja (para desprotegerla en Excel: Revisar > Desproteger hoja).
+CLAVE_HOJA = 'Brownfield2026'
+FILAS_LIBRES = 300   # filas vacías desbloqueadas al final para que los supervisores agreguen cuentas nuevas
 
 
 def _arreglar(x):
@@ -30,15 +37,15 @@ def organizar(d, migradas):
         'Teléfono 1': d.TEL1.map(_tel), 'Teléfono 2': d.TEL2.map(_tel), 'Teléfono 3': d.TEL3.map(_tel), 'Tipo': d.Tipo,
         'Edificio': d.NOMBRE_EDIFICIO.map(_arreglar), 'Nodo': d.NODO, 'Troncal': d.TRONCAL})
     o = o.drop_duplicates('Cuenta').reset_index(drop=True)
-    o['Novedades'] = o.Cuenta.map(lambda c: 'ok' if c in migradas else None)
     o['Supervisor'] = None
     o['Fecha asignación'] = None
     o['Observación del supervisor'] = None
+    o['Estado'] = o.Cuenta.map(lambda c: COMPLETADO if c in migradas else None)
     return o[COLUMNAS]
 
 
 def _libres(o):
-    return o[o.Novedades.isna() & o.Supervisor.isna()]
+    return o[(o.Estado != COMPLETADO) & o.Supervisor.isna()]
 
 
 def asignar_dia(o, supervisores, fecha, n_pymes=2, n_masivo=3, cupos=None, troncal_pref=None):
@@ -80,7 +87,7 @@ import openpyxl
 from openpyxl.utils import get_column_letter
 
 ANCHOS = {'Cuenta': 11, 'Nombre': 26, 'Dirección': 38, 'Teléfono 1': 13, 'Teléfono 2': 13, 'Teléfono 3': 13, 'Tipo': 9, 'Edificio': 24,
-          'Nodo': 7, 'Troncal': 9, 'Novedades': 11, 'Supervisor': 18, 'Fecha asignación': 14, 'Observación del supervisor': 40}
+          'Nodo': 7, 'Troncal': 9, 'Supervisor': 18, 'Fecha asignación': 14, 'Observación del supervisor': 40, 'Estado': 14}
 OPCIONES = '"Agendada,OK,Razonada,No hay troncal,No contesta,No interesado,Dirección errada,Otra (escribir)"'
 DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
 MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -103,7 +110,35 @@ def guardar(o, path):
     dv = DataValidation(type='list', formula1=OPCIONES, allow_blank=True, showErrorMessage=False)
     ws.add_data_validation(dv); dv.add(f'{col}2:{col}{n}')
     for c in ws[get_column_letter(COLUMNAS.index('Fecha asignación') + 1)][1:]: c.number_format = 'yyyy-mm-dd'
+    _proteger(wb, ws, {c: i for i, c in enumerate(COLUMNAS)}, n, n)
     wb.save(path)
+
+
+def _proteger(wb, ws, ix, ultima, base):
+    """Bloquea la hoja: los supervisores solo pueden escribir en 'Observación del supervisor'. Las filas que agreguen al
+    final (después de la base) quedan editables, salvo 'Estado', y hay filas vacías desbloqueadas para agregar más."""
+    from openpyxl.styles import Protection
+    libre, fija = Protection(locked=False), Protection(locked=True)
+    ncol, iO, iE = len(COLUMNAS), ix['Observación del supervisor'] + 1, ix['Estado'] + 1
+    for r in range(2, ultima + FILAS_LIBRES + 1):
+        for c in range(1, ncol + 1):
+            abierta = c == iO or (r > base and c != iE)
+            cel = ws.cell(r, c)
+            if cel.protection.locked == abierta: cel.protection = libre if abierta else fija
+    p = ws.protection
+    p.password = CLAVE_HOJA
+    p.sheet = True
+    p.selectLockedCells = p.selectUnlockedCells = False
+    p.autoFilter = p.sort = p.insertRows = p.formatColumns = p.formatRows = False   # False = permitido
+    if 'filas_base' not in [x.name for x in wb.custom_doc_props.props]:
+        from openpyxl.packaging.custom import IntProperty
+        wb.custom_doc_props.append(IntProperty(name='filas_base', value=base))
+
+
+def _filas_base(wb, ultima):
+    for x in wb.custom_doc_props.props:
+        if x.name == 'filas_base': return int(x.value)
+    return ultima
 
 
 def _fecha(v):
@@ -131,6 +166,9 @@ def _mensaje(sup, visitas, fecha, enlace, recordatorio=False):
         lineas.append(f'{i}. ' + ' · '.join(partes))
     lineas.append('Por favor registra en el archivo, en la columna "Observación del supervisor", cómo te fue con cada visita: '
                   'si se pudo agendar, si no hay troncal o cualquier otra novedad.')
+    lineas.append('Recuerda: en el archivo solo puedes escribir en la columna "Observación del supervisor"; las demás columnas '
+                  'están bloqueadas. Si necesitas agregar una cuenta nueva, escríbela en una fila vacía al final del archivo, '
+                  'con tu nombre en la columna "Supervisor".')
     lineas.append(f'Enlace del archivo (guárdalo, es el mismo todos los días): {enlace}')
     lineas.append('Gracias.')
     return '\n'.join(lineas)
@@ -141,39 +179,77 @@ def _sin_tildes(x):
     return ' '.join(unicodedata.normalize('NFKD', str(x)).encode('ascii', 'ignore').decode().lower().split())
 
 
-def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
-    """Actualiza el Excel en su lugar (conserva lo que escribieron los supervisores): marca 'ok' las cuentas migradas,
-    y deja a cada supervisor con `n_visitas` pendientes: conserva las que no ha gestionado (sin observación) y completa
-    con nuevas las que gestionó o ya se migraron. Si no gestionó ninguna, se le reenvían las mismas con un recordatorio.
-    Deja el archivo filtrado por supervisor. Devuelve {supervisor: mensaje de WhatsApp}."""
+def _columnas(ws):
+    """{columna: índice 0} por encabezado, sin importar mayúsculas ni tildes (p. ej. 'estado')."""
+    enc = {_sin_tildes(c.value): i for i, c in enumerate(ws[1]) if c.value is not None}
+    falta = [c for c in COLUMNAS if _sin_tildes(c) not in enc]
+    if falta: raise ValueError(f'Al archivo le faltan las columnas: {falta}. Tiene: {[c.value for c in ws[1]]}')
+    return {c: enc[_sin_tildes(c)] for c in COLUMNAS}
+
+
+def _estado(cuenta, fasig, migradas, actividades):
+    """Completado si la cuenta ya se migró; No completado si tuvo visita Brownfield desde su asignación y no se completó."""
+    if cuenta in migradas: return COMPLETADO
+    if actividades is None or fasig is None or pd.isna(fasig) or not isinstance(fasig, dt.date): return None
+    v = actividades.get(cuenta, [])
+    if any(f >= fasig for f, _ in v): return NO_COMPLETADO
+    return None
+
+
+def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5, actividades=None, solo_preparar=False):
+    """Actualiza el Excel en su lugar (conserva lo que escribieron los supervisores): llena 'Estado' con lo que dicen las
+    bases (Completado / No completado), y deja a cada supervisor con `n_visitas` pendientes: conserva las que no ha
+    gestionado (sin observación) y completa con nuevas las que gestionó o ya se completaron. Si no gestionó ninguna, se le
+    reenvían las mismas con un recordatorio. Deja el archivo filtrado por supervisor y la hoja protegida (solo se escribe en
+    'Observación del supervisor' y en filas nuevas al final). actividades: {cuenta: [(fecha, estado)]} de visitas
+    Brownfield. solo_preparar: solo llena Estado, amplía la tabla y protege la hoja (sin asignar ni registrar gestión).
+    Devuelve {supervisor: mensaje de WhatsApp}."""
     wb = openpyxl.load_workbook(path)
-    ws = wb.active
-    cols = [c.value for c in ws[1]]
-    ix = {c: cols.index(c) for c in COLUMNAS}
+    ws = wb['Potenciales'] if 'Potenciales' in wb.sheetnames else wb.active
+    ix = _columnas(ws)
+    canon = {_sin_tildes(x): x for x in supervisores}
     filas = []
     for r in range(2, ws.max_row + 1):
-        filas.append({c: ws.cell(r, ix[c] + 1).value for c in COLUMNAS} | {'fila': r})
-        # nombre de supervisor reescrito a mano (sin tilde, otras mayúsculas, espacios): se deja el nombre oficial
-        s = filas[-1]['Supervisor']
-        if isinstance(s, str) and s not in supervisores:
-            oficial = {_sin_tildes(x): x for x in supervisores}.get(_sin_tildes(s))
-            if oficial: ws.cell(r, ix['Supervisor'] + 1, oficial); filas[-1]['Supervisor'] = oficial
+        f = {c: ws.cell(r, ix[c] + 1).value for c in COLUMNAS} | {'fila': r}
+        if all(v is None or (isinstance(v, str) and not v.strip()) for k, v in f.items() if k != 'fila'): continue
+        if isinstance(f['Cuenta'], str) and f['Cuenta'].strip().isdigit():
+            f['Cuenta'] = int(f['Cuenta'].strip()); ws.cell(r, ix['Cuenta'] + 1, f['Cuenta'])
+        s0 = f['Supervisor']
+        if isinstance(s0, str) and _sin_tildes(s0) in canon and s0 != canon[_sin_tildes(s0)]:   # 'Darwin Suarez' -> 'Darwin Suárez'
+            f['Supervisor'] = canon[_sin_tildes(s0)]; ws.cell(r, ix['Supervisor'] + 1, f['Supervisor'])
+        elif isinstance(s0, str) and not s0.strip():
+            f['Supervisor'] = None
+        filas.append(f)
     o = pd.DataFrame(filas)
-    for r in o.itertuples():
-        if r.Cuenta in migradas and r.Novedades != 'ok':
-            ws.cell(r.fila, ix['Novedades'] + 1, 'ok')
-    o['Novedades'] = [('ok' if c in migradas else n) for c, n in zip(o.Cuenta, o.Novedades)]
+    ultima = int(o.fila.max())
+    base = _filas_base(wb, ultima)
+    o['Fecha asignación'] = pd.Series([None if x is None or pd.isna(x) else _fecha(x)
+                                       for x in o['Fecha asignación']], index=o.index, dtype=object)
+    # filas que agregaron los supervisores sin fecha: se toman como asignadas hoy
+    for i in o.index[(o.fila > base) & o.Supervisor.notna() & o['Fecha asignación'].isna()]:
+        c = ws.cell(int(o.at[i, 'fila']), ix['Fecha asignación'] + 1, fecha); c.number_format = 'yyyy-mm-dd'
+        o.at[i, 'Fecha asignación'] = fecha
+    est = [_estado(c, fa if s is not None else None, migradas, actividades)
+           for c, fa, s in zip(o.Cuenta, o['Fecha asignación'], o.Supervisor)]
+    for r, e, e0 in zip(o.fila, est, o.Estado):
+        if e != e0: ws.cell(r, ix['Estado'] + 1).value = e   # ws.cell(..., None) no borra la celda
+    o['Estado'] = est
     for k in ('Teléfono 1', 'Teléfono 2', 'Teléfono 3'):
         for r, v in zip(o.fila, o[k]):
             t = _tel(v)
             t = t if t and t.strip('0') else None
             if t != v:
                 c = ws.cell(r, ix[k] + 1); c.value = t; c.number_format = '@'   # ws.cell(..., None) no borra la celda
-    o['Fecha asignación'] = o['Fecha asignación'].map(_fecha)
     vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
-    o['pendiente'] = o.Supervisor.notna() & o['Observación del supervisor'].map(vacia) & (o.Novedades != 'ok')
+    o['pendiente'] = o.Supervisor.notna() & o['Observación del supervisor'].map(vacia) & (o.Estado != COMPLETADO)
+    if solo_preparar:
+        _lista_observacion(ws, ix['Observación del supervisor'])
+        _ampliar_tabla(ws, ultima, ix)
+        _proteger(wb, ws, ix, ultima, base)
+        wb.save(path)
+        return {}
     _registrar_gestion(wb, o, fecha)
-    # cuántas nuevas necesita cada uno para completar 5 (las gestionadas o migradas se reemplazan)
+    # cuántas nuevas necesita cada uno para completar 5 (las gestionadas o completadas se reemplazan)
     cupos = {s: max(0, n_visitas - int((o.pendiente & (o.Supervisor == s)).sum())) for s in supervisores}
     pref = {}
     for s in supervisores:
@@ -187,8 +263,10 @@ def asignar_archivo(path, fecha, supervisores, migradas, enlace, n_visitas=5):
             ws.cell(r, ix['Supervisor'] + 1, s)
             c = ws.cell(r, ix['Fecha asignación'] + 1, fecha); c.number_format = 'yyyy-mm-dd'
             o.at[i, 'Supervisor'], o.at[i, 'Fecha asignación'], o.at[i, 'pendiente'] = s, fecha, True
-    _filtrar_por_supervisor(ws, ix['Supervisor'], [x for x in dict.fromkeys(o.Supervisor.dropna())])
     _lista_observacion(ws, ix['Observación del supervisor'])
+    _ampliar_tabla(ws, ultima, ix)
+    _filtrar_por_supervisor(ws, ix['Supervisor'], [x for x in dict.fromkeys(o.Supervisor.dropna())], ultima)
+    _proteger(wb, ws, ix, ultima, base)
     wb.save(path)
     msgs = {}
     for s in supervisores:
@@ -211,6 +289,20 @@ def _lista_observacion(ws, i_obs):
     else:
         dv = DataValidation(type='list', formula1=OPCIONES, allow_blank=True, showErrorMessage=False)
         ws.add_data_validation(dv); dv.add(f'{col}2:{col}{ws.max_row}')
+
+
+def _ampliar_tabla(ws, ultima, ix):
+    """La tabla y la lista de opciones cubren también las filas que se agregaron al final."""
+    from openpyxl.worksheet.cell_range import CellRange
+    for t in ws.tables.values():
+        cr = CellRange(t.ref)
+        if cr.max_row < ultima:
+            t.ref = f'{get_column_letter(cr.min_col)}{cr.min_row}:{get_column_letter(cr.max_col)}{ultima}'
+            if t.autoFilter is not None: t.autoFilter.ref = t.ref
+    col = get_column_letter(ix['Observación del supervisor'] + 1)
+    for dv in ws.data_validations.dataValidation:
+        if any(get_column_letter(r.min_col) == col for r in dv.sqref.ranges):
+            dv.sqref = f'{col}2:{col}{ultima + FILAS_LIBRES}'
 
 
 def _hoja(wb, nombre, encabezado):
@@ -248,17 +340,19 @@ def resumen_gestion(path, fecha, supervisores):
     wb = openpyxl.load_workbook(path, read_only=True)
     wp = wb['Potenciales'] if 'Potenciales' in wb.sheetnames else wb.worksheets[0]
     filas = list(wp.iter_rows(values_only=True))
-    ix = [list(filas[0]).index(c) for c in COLUMNAS]          # ignora columnas extra agregadas a mano
-    d = pd.DataFrame([[r[i] if i < len(r) else None for i in ix] for r in filas[1:]], columns=COLUMNAS)
+    enc = {_sin_tildes(c): i for i, c in enumerate(filas[0]) if c is not None}
+    ix = [enc[_sin_tildes(c)] for c in COLUMNAS]          # ignora columnas extra y mayúsculas/tildes del encabezado
+    d = pd.DataFrame([[r[i] if i < len(r) else None for i in ix] for r in filas[1:] if any(v is not None for v in r)],
+                     columns=COLUMNAS)
     g = pd.DataFrame(list(wb['Gestión'].iter_rows(min_row=2, values_only=True)),
                      columns=['Cuenta', 'Supervisor', 'Observación', 'Fecha asignación', 'Envío'])
     envios = sorted({_fecha(v) for (v,) in wb['Envíos'].iter_rows(min_row=2, values_only=True)})
     g['Envío'] = g['Envío'].map(_fecha)
     d['Fecha asignación'] = d['Fecha asignación'].map(_fecha)
     vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
-    pend = d.Supervisor.notna() & d['Observación del supervisor'].map(vacia) & (d.Novedades != 'ok')
+    pend = d.Supervisor.notna() & d['Observación del supervisor'].map(vacia) & (d.Estado != COMPLETADO)
     out = {'fecha': fecha, 'desde': max([e for e in envios if e < fecha], default=None), 'sup': {},
-           'libres': int((d.Supervisor.isna() & (d.Novedades != 'ok')).sum()), 'migradas': int((d.Novedades == 'ok').sum()),
+           'libres': int((d.Supervisor.isna() & (d.Estado != COMPLETADO)).sum()), 'migradas': int((d.Estado == COMPLETADO).sum()),
            'total': len(d), 'gestionadas_total': len(g)}
     for s in supervisores:
         hoy = g[(g.Supervisor == s) & (g['Envío'] == fecha)]
@@ -291,7 +385,7 @@ def correo_resumen(r):
     return asunto, html
 
 
-def _filtrar_por_supervisor(ws, col0, supervisores):
+def _filtrar_por_supervisor(ws, col0, supervisores, ultima=None):
     """Deja el archivo filtrado en la columna Supervisor: solo se ven las visitas asignadas (gestionadas o no)."""
     from openpyxl.worksheet.filters import FilterColumn, Filters
     t = list(ws.tables.values())[0] if ws.tables else None
@@ -300,8 +394,21 @@ def _filtrar_por_supervisor(ws, col0, supervisores):
         from openpyxl.worksheet.filters import AutoFilter
         t.autoFilter = af = AutoFilter(ref=t.ref)
     af.filterColumn = [FilterColumn(colId=col0, filters=Filters(filter=list(supervisores)))]
-    for r in range(2, ws.max_row + 1):
+    for r in range(2, (ultima or ws.max_row) + 1):
         ws.row_dimensions[r].hidden = ws.cell(r, col0 + 1).value is None
+
+
+def actividades_de(excels):
+    """{cuenta: [(fecha, estado)]} de las visitas Brownfield en las bases (hoja Actividades)."""
+    out = {}
+    for f in excels:
+        a = pd.read_excel(f, 'Actividades', usecols=['Fecha', 'Cuenta', 'Actividad', 'Estado'])
+        a = a[a.Actividad.astype(str).str.contains('BROWNFIELD', case=False)].copy()
+        a['Cuenta'] = pd.to_numeric(a.Cuenta, errors='coerce')
+        a['Fecha'] = pd.to_datetime(a.Fecha, errors='coerce')
+        for c, fe, e in a.dropna(subset=['Cuenta', 'Fecha'])[['Cuenta', 'Fecha', 'Estado']].itertuples(index=False):
+            out.setdefault(int(c), []).append((fe.date(), e))
+    return out
 
 
 def migradas_de(excels):
@@ -327,9 +434,16 @@ CORREO_RESUMEN = 'nicolas.pulgarin@grupoconectar.co'
 
 if __name__ == '__main__':
     # python3 -m tools.potenciales asignar <Potenciales.xlsx> <AAAA-MM-DD> <salida_mensajes.json> <enlace> <Seguimiento *.xlsx> ...
+    # python3 -m tools.potenciales preparar <Potenciales.xlsx> <AAAA-MM-DD> <Seguimiento *.xlsx> ...   (Estado y protección)
     import json
+    if sys.argv[1] == 'preparar':
+        _, _, archivo, fecha, *seg = sys.argv
+        asignar_archivo(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS), migradas_de(seg), '', actividades=actividades_de(seg),
+                        solo_preparar=True)
+        print('preparado'); sys.exit()
     _, cmd, archivo, fecha, salida, enlace, *seg = sys.argv
-    msgs = asignar_archivo(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS), migradas_de(seg), enlace)
+    msgs = asignar_archivo(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS), migradas_de(seg), enlace,
+                           actividades=actividades_de(seg))
     json.dump([{'supervisor': s, 'contacto_whatsapp': CONTACTOS[s], 'mensaje': m} for s, m in msgs.items()],
               open(salida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     r = resumen_gestion(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS))

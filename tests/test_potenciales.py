@@ -18,12 +18,12 @@ def base(n=10):
     return pd.DataFrame(filas)
 
 
-def test_organizar_marca_ok_las_cuentas_ya_migradas_y_deja_columnas_utiles():
+def test_organizar_marca_completado_las_cuentas_ya_migradas_y_deja_columnas_utiles():
     o = organizar(base(), {101, 502})
     assert list(o.columns) == COLUMNAS
-    assert o.set_index('Cuenta').at[101, 'Novedades'] == 'ok'
-    assert o.set_index('Cuenta').at[502, 'Novedades'] == 'ok'
-    assert pd.isna(o.set_index('Cuenta').at[100, 'Novedades'])
+    assert o.set_index('Cuenta').at[101, 'Estado'] == 'Completado'
+    assert o.set_index('Cuenta').at[502, 'Estado'] == 'Completado'
+    assert pd.isna(o.set_index('Cuenta').at[100, 'Estado'])
 
 
 def test_asignar_dia_da_2_pymes_y_3_masivo_por_supervisor_de_la_misma_troncal():
@@ -72,7 +72,7 @@ def test_asignar_archivo_conserva_observaciones_y_arma_mensajes(tmp_path):
     ws2 = openpyxl.load_workbook(f).active
     assert ws2.cell(2, cols.index('Teléfono 2') + 1).value is None
     assert ws2.cell(2, cols.index('Teléfono 3') + 1).value == '3001234567'
-    assert d.set_index('Cuenta').at[102, 'Novedades'] == 'ok'
+    assert d.set_index('Cuenta').at[102, 'Estado'] == 'Completado'
     assert (pd.to_datetime(d['Fecha asignación']).dt.date == dt.date(2026, 12, 4)).sum() == 10
     m = msgs['Darwin Suárez']
     assert m.startswith('Buenos días, Darwin.') and 'viernes 4 de diciembre' in m and 'https://x/y' in m
@@ -175,8 +175,10 @@ def test_archivo_queda_filtrado_por_supervisor(tmp_path):
     ws = openpyxl.load_workbook(f).active
     cols = [c.value for c in ws[1]]
     iS = cols.index('Supervisor') + 1
-    for r in range(2, ws.max_row + 1):
+    ultima = max(r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value is not None)
+    for r in range(2, ultima + 1):
         assert ws.row_dimensions[r].hidden == (ws.cell(r, iS).value is None)
+    assert not any(ws.row_dimensions[r].hidden for r in range(ultima + 1, ultima + 20))   # filas libres a la vista
     t = list(ws.tables.values())[0]
     fc = t.autoFilter.filterColumn
     assert len(fc) == 1 and fc[0].colId == iS - 1 and set(fc[0].filters.filter) == set(SUPS)
@@ -253,3 +255,52 @@ def test_supervisor_escrito_sin_tilde_se_reconoce(tmp_path):
     assert resumen_gestion(f, d2, SUPS)['sup']['Darwin Suárez']['gestionadas'] == 2
     d = _visitas(f, 'Darwin Suárez')
     assert len(d) == 7 and msgs['Darwin Suárez'].count('Cuenta ') == 5 and len(_visitas(f, 'Darwin Suarez')) == 0
+
+
+def test_estado_con_las_bases_y_hoja_protegida(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo, CLAVE_HOJA
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    v = _visitas(f, 'Darwin Suárez').Cuenta.tolist()
+    act = {v[0]: [(dt.date(2026, 12, 4), 'No completado')], v[1]: [(dt.date(2026, 11, 2), 'No completado')]}  # v[1]: antes de asignar
+    msgs = asignar_archivo(f, d2, SUPS, migradas={v[2]}, enlace='e', actividades=act)
+    d = pd.read_excel(f).set_index('Cuenta')
+    assert d.at[v[0], 'Estado'] == 'No completado'
+    assert pd.isna(d.at[v[1], 'Estado'])
+    assert d.at[v[2], 'Estado'] == 'Completado'
+    m = msgs['Darwin Suárez']
+    assert f'Cuenta {v[2]} ' not in m and f'Cuenta {v[0]} ' in m       # No completado sin observación sigue pendiente
+    assert 'solo puedes escribir en la columna "Observación del supervisor"' in m and m.endswith('Gracias.')
+    wb = openpyxl.load_workbook(f); ws = wb['Potenciales']
+    cols = [c.value for c in ws[1]]
+    iO, iE = cols.index('Observación del supervisor') + 1, cols.index('Estado') + 1
+    assert ws.protection.sheet and ws.protection.password
+    assert ws.protection.autoFilter is False and ws.protection.insertRows is False
+    assert ws.cell(2, iO).protection.locked is False
+    assert ws.cell(2, 1).protection.locked and ws.cell(2, iE).protection.locked
+    ultima = max(r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value is not None)
+    assert ws.cell(ultima + 1, 1).protection.locked is False and ws.cell(ultima + 1, iE).protection.locked
+
+
+def test_fila_agregada_por_supervisor_entra_a_la_tabla_y_sigue_editable(tmp_path):
+    import openpyxl
+    from tools.potenciales import asignar_archivo
+    f = _archivo(tmp_path)
+    d1, d2 = dt.date(2026, 12, 4), dt.date(2026, 12, 5)
+    asignar_archivo(f, d1, SUPS, migradas=set(), enlace='e')
+    wb = openpyxl.load_workbook(f); ws = wb['Potenciales']
+    cols = [c.value for c in ws[1]]
+    ultima = max(r for r in range(2, ws.max_row + 1) if ws.cell(r, 1).value is not None)
+    n = ultima + 1
+    ws.cell(n, 1, '9999'); ws.cell(n, cols.index('Nombre') + 1, 'NUEVO'); ws.cell(n, cols.index('Tipo') + 1, 'Masivo')
+    ws.cell(n, cols.index('Supervisor') + 1, 'darwin suarez'); ws.cell(n, cols.index('Observación del supervisor') + 1, 'Agendada')
+    ws.cell(1, cols.index('Estado') + 1).value = 'estado'      # encabezado en minúscula, como en el archivo real
+    wb.save(f)
+    asignar_archivo(f, d2, SUPS, migradas=set(), enlace='e')
+    wb = openpyxl.load_workbook(f); ws = wb['Potenciales']
+    assert ws.cell(n, 1).value == 9999 and ws.cell(n, cols.index('Supervisor') + 1).value == 'Darwin Suárez'
+    assert ws.cell(n, cols.index('Fecha asignación') + 1).value.date() == d2
+    assert list(ws.tables.values())[0].ref.endswith(str(n))
+    assert ws.cell(n, 2).protection.locked is False and ws.cell(2, 2).protection.locked
