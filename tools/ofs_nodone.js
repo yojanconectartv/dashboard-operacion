@@ -50,14 +50,17 @@ async function ofsNoDone(maxN, desde) {
     const pos = c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.top - p.top), Math.round(r.left - p.left)]; };
     const buscar = () => {
       const cs = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')];
-      const vis = cs.map(c => [pos(c), c]).filter(([[, x]]) => x === window.__ndxR).map(([[y], c]) => [y, norm(c)]);
+      // solo las filas cercanas: OFS puede reordenar las órdenes de la misma hora en otras partes de la lista
+      const vis = cs.map(c => [pos(c), c]).filter(([[y, x]]) => x === window.__ndxR && Math.abs(y - f.y) < 450).map(([[y], c]) => [y, norm(c)]);
+      window.__ndDiag = { ot: f.ot, y: f.y, sh: sc.scrollHeight, st: Math.round(sc.scrollTop), vis: vis.length };
       if (vis.length < 5) return null;
       let mejor = null, pts = 0;
       for (let d = -400; d <= 400; d++) {
         const n = vis.filter(([y, t]) => window.__ndfilas[y - d] === t).length;
         if (n > pts) { pts = n; mejor = d; }
       }
-      if (mejor === null || pts < vis.length * 0.8) return null;
+      Object.assign(window.__ndDiag, { mejor, pts });
+      if (mejor === null || pts < vis.length * 0.7) return null;
       const y0 = f.y + mejor;
       if (!vis.some(([y, t]) => y === y0 && t === f.recurso)) return null;
       return cs.find(c => { const [y, x] = pos(c); return y === y0 && x === 0; });
