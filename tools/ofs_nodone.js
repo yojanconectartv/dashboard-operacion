@@ -63,13 +63,17 @@ async function ofsNoDone(maxN, desde) {
     const det = await esperar(() => [...document.querySelectorAll('a, button, span')].find(e => norm(e) === 'Detalles' && e.offsetParent), 4000);
     if (!det) { out.push({ ot: f.ot, error: 'sin tarjeta' }); continue; }
     det.click();
+    window.__ndError = null;
     const ok = await esperar(() => document.title.startsWith('Detalles de actividad') && /OT No\.:/.test(document.body.innerText), 10000);
     const t = document.body.innerText;
     const campo = (n) => (t.match(new RegExp(n + '\\s*\\n([^\\n]*)')) || [])[1]?.trim() || '';
     const otLeida = campo('OT No\\.:');
     out.push({ ot: f.ot, recurso: f.recurso, ot_detalle: otLeida, razon: campo('No Done Razones'), notas_cierre: campo('Notas Cierre').slice(0, 200), ok: !!ok && otLeida === f.ot });
-    history.back();
-    await esperar(() => grid0() && grid0().querySelector('.oj-datagrid-databody .oj-datagrid-cell') && !document.title.startsWith('Detalles'), 15000);
+    // volver a la lista solo si de verdad se abrió el detalle (si no, "atrás" sacaría de la consola)
+    if (document.title.startsWith('Detalles')) history.back();
+    else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const vuelta = await esperar(() => grid0() && grid0().querySelector('.oj-datagrid-databody .oj-datagrid-cell') && !document.title.startsWith('Detalles'), 15000);
+    if (!vuelta) { window.__ndError = 'No volví a la lista después de la orden ' + f.ot + ' (página: ' + document.title + ')'; break; }
     await sleep(1500);
   }
   window.__nodone = (window.__nodone || []).filter(x => !out.some(o => o.ot === x.ot)).concat(out);

@@ -16,6 +16,8 @@ window.ofsNoDoneRango = async function (desde, hasta) {
     else {
       window.__nodone = []; window.__ndpend = null;
       const r = await window.ofsNoDone(999, 0);
+      if (window.__ndError) { est.error = window.__ndError; const dl = window.ofsNoDoneDescargar(`ofs_nodone_${iso}_parcial.json`); est.dias.push({ dia: iso, parcial: dl.filas }); break; }
+      if (!r.no_completadas) est.dias.push({ dia: iso, aviso: 'sin no completadas leídas' });
       const ok = (window.__nodone || []).filter(x => x.ok).length;
       const dl = window.ofsNoDoneDescargar(`ofs_nodone_${iso}.json`);
       est.dias.push({ dia: iso, no_completadas: r.no_completadas, ok, archivo: dl.archivo });
