@@ -38,9 +38,13 @@ async function ofsNoDone(maxN, desde) {
   window.__ndError = null;
   const pend = (desde && window.__ndpend) ? window.__ndpend : (window.__ndpend = await leerTabla());
   const out = [];
-  for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
+  const lista = window.__ndSolo ? pend.filter(f => window.__ndSolo.has(f.ot)) : pend;   // __ndSolo: reintentar solo esas OT
+  for (const f of lista.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
-    sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60);
+    sc.scrollLeft = 0;
+    // OFS carga las filas por partes: al volver del detalle solo hay ~250; bajar poco a poco hasta que exista la fila
+    for (let i = 0; i < 60 && sc.scrollHeight < f.y + 200; i++) { sc.scrollTop = sc.scrollHeight; await sleep(600); }
+    sc.scrollTop = Math.max(0, f.y - 60);
     // las listas largas tardan en dibujar las filas, y al volver del detalle la tabla se redibuja corrida unos píxeles.
     // El corrimiento se calcula comparando los técnicos visibles con los leídos al principio; el detalle comprueba luego la orden.
     const pos = c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.top - p.top), Math.round(r.left - p.left)]; };
