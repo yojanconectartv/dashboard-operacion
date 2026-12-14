@@ -2,7 +2,8 @@
 // Solo LEE: abre el detalle de cada orden, toma el campo y vuelve a la lista. La columna no existe en la Vista de lista,
 // por eso hay que entrar al detalle. Uso (javascript_tool, en la Vista de lista con la fecha elegida):
 //   <contenido de este archivo>
-//   await ofsNoDone(15, 0), luego ofsNoDone(15, 15)...  → {no_completadas, leidas: [{ot, recurso, ot_detalle, razon, notas_cierre, ok}]}
+//   await ofsNoDone(12, 0), luego ofsNoDone(12, 12)...  → {no_completadas, leidas, ok, acumuladas}; lo leído se acumula en
+//   window.__nodone = [{ot, recurso, ot_detalle, razon, notas_cierre, ok}] y se descarga con ofsNoDoneDescargar('ofs_nodone_<día>.json').
 // ok=false si el detalle abierto no es el de esa orden (no usar esa razón).
 async function ofsNoDone(maxN, desde) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -52,5 +53,16 @@ async function ofsNoDone(maxN, desde) {
     await esperar(() => grid0() && grid0().querySelector('.oj-datagrid-databody .oj-datagrid-cell') && !document.title.startsWith('Detalles'), 15000);
     await sleep(1500);
   }
-  return { no_completadas: pend.length, leidas: out };
+  window.__nodone = (window.__nodone || []).filter(x => !out.some(o => o.ot === x.ot)).concat(out);
+  return { no_completadas: pend.length, leidas: out.length, ok: out.filter(o => o.ok).length, acumuladas: window.__nodone.length };
+}
+
+// Descarga a Descargas lo acumulado en window.__nodone como JSON y lo vacía.
+function ofsNoDoneDescargar(archivo) {
+  const datos = window.__nodone || [];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], { type: 'application/json' }));
+  a.download = archivo; document.body.appendChild(a); a.click(); a.remove();
+  window.__nodone = [];
+  return { archivo, filas: datos.length, con_razon: datos.filter(d => d.ok && d.razon).length };
 }
