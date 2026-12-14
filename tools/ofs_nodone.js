@@ -49,7 +49,7 @@ async function ofsNoDone(maxN, desde) {
       const vis = cs.map(c => [pos(c), c]).filter(([[, x]]) => x === window.__ndxR).map(([[y], c]) => [y, norm(c)]);
       if (vis.length < 5) return null;
       let mejor = null, pts = 0;
-      for (let d = -30; d <= 30; d++) {
+      for (let d = -400; d <= 400; d++) {
         const n = vis.filter(([y, t]) => window.__ndfilas[y - d] === t).length;
         if (n > pts) { pts = n; mejor = d; }
       }
