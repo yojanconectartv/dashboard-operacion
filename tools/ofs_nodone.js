@@ -34,6 +34,7 @@ async function ofsNoDone(maxN, desde) {
     return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot);
   };
   // la lista del día se lee una vez (desde = 0) y se reutiliza en las tandas siguientes
+  window.__ndError = null;
   const pend = (desde && window.__ndpend) ? window.__ndpend : (window.__ndpend = await leerTabla());
   const out = [];
   for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
