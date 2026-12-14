@@ -37,10 +37,13 @@ async function ofsNoDone(maxN, desde) {
   const out = [];
   for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
-    sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60); await sleep(700);
-    const btn = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && Math.round(r.left - p.left) === 0; });
+    sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60);
+    // las listas largas tardan en dibujar las filas: esperar a que aparezca la fila y comprobar el técnico
+    const celda = x => [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && Math.round(r.left - p.left) === x; });
+    const btn = await esperar(() => celda(0), 6000);
+    const rec = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && norm(c) === f.recurso; });
     const b = btn && (btn.querySelector('[role=button], button') || btn);
-    if (!b) { out.push({ ot: f.ot, error: 'no encontré la fila' }); continue; }
+    if (!b || !rec) { out.push({ ot: f.ot, error: 'no encontré la fila' }); continue; }
     b.click(); await sleep(1500);
     const det = await esperar(() => [...document.querySelectorAll('a, button, span')].find(e => norm(e) === 'Detalles' && e.offsetParent), 4000);
     if (!det) { out.push({ ot: f.ot, error: 'sin tarjeta' }); continue; }
