@@ -30,6 +30,7 @@ async function ofsNoDone(maxN, desde) {
     const xE = cab.get('Estado'), xO = cab.get('Orden de trabajo'), xR = cab.get('Recurso');
     const filas = {};
     for (const [k, v] of mapa) { const [y, x] = k.split('|').map(Number); (filas[y] = filas[y] || {})[x] = v; }
+    window.__ndfilas = Object.fromEntries(Object.entries(filas).map(([y, f]) => [y, f[xR]])); window.__ndxR = xR;
     return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot);
   };
   // la lista del día se lee una vez (desde = 0) y se reutiliza en las tandas siguientes
@@ -38,13 +39,22 @@ async function ofsNoDone(maxN, desde) {
   for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
     sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60);
-    // las listas largas tardan en dibujar las filas, y al volver del detalle la tabla se redibuja corrida unos píxeles:
-    // se toma la fila más cercana (menos de 25 px) cuyo técnico coincide; el detalle comprueba luego el número de orden
+    // las listas largas tardan en dibujar las filas, y al volver del detalle la tabla se redibuja corrida unos píxeles.
+    // El corrimiento se calcula comparando los técnicos visibles con los leídos al principio; el detalle comprueba luego la orden.
     const pos = c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.top - p.top), Math.round(r.left - p.left)]; };
     const buscar = () => {
       const cs = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')];
-      const ys = cs.filter(c => norm(c) === f.recurso).map(c => pos(c)[0]).filter(y => Math.abs(y - f.y) < 25).sort((a, b) => Math.abs(a - f.y) - Math.abs(b - f.y));
-      return ys.length ? cs.find(c => { const [y, x] = pos(c); return y === ys[0] && x === 0; }) : null;
+      const vis = cs.map(c => [pos(c), c]).filter(([[, x]]) => x === window.__ndxR).map(([[y], c]) => [y, norm(c)]);
+      if (vis.length < 5) return null;
+      let mejor = null, pts = 0;
+      for (let d = -30; d <= 30; d++) {
+        const n = vis.filter(([y, t]) => window.__ndfilas[y - d] === t).length;
+        if (n > pts) { pts = n; mejor = d; }
+      }
+      if (mejor === null || pts < vis.length * 0.8) return null;
+      const y0 = f.y + mejor;
+      if (!vis.some(([y, t]) => y === y0 && t === f.recurso)) return null;
+      return cs.find(c => { const [y, x] = pos(c); return y === y0 && x === 0; });
     };
     const btn = await esperar(buscar, 6000);
     const b = btn && (btn.querySelector('[role=button], button') || btn);
