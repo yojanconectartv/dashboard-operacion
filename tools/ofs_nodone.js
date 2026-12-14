@@ -30,7 +30,7 @@ async function ofsNoDone(maxN, desde) {
     const xE = cab.get('Estado'), xO = cab.get('Orden de trabajo'), xR = cab.get('Recurso');
     const filas = {};
     for (const [k, v] of mapa) { const [y, x] = k.split('|').map(Number); (filas[y] = filas[y] || {})[x] = v; }
-    window.__ndfilas = Object.fromEntries(Object.entries(filas).map(([y, f]) => [y, f[xR]])); window.__ndxR = xR;
+    window.__ndfilas = Object.fromEntries(Object.entries(filas).map(([y, f]) => [y, f[xR]])); window.__ndxR = xR; window.__ndxO = xO;
     return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot)
       .filter((f, i, a) => a.findIndex(g => g.ot === f.ot) === i);   // la tabla puede correrse durante la lectura y repetir filas
   };
@@ -41,33 +41,23 @@ async function ofsNoDone(maxN, desde) {
   const lista = window.__ndSolo ? pend.filter(f => window.__ndSolo.has(f.ot)) : pend;   // __ndSolo: reintentar solo esas OT
   for (const f of lista.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
-    sc.scrollLeft = 0;
-    // OFS carga las filas por partes: al volver del detalle solo hay ~250; bajar poco a poco hasta que exista la fila
-    for (let i = 0; i < 60 && sc.scrollHeight < f.y + 200; i++) { sc.scrollTop = sc.scrollHeight; await sleep(600); }
-    sc.scrollTop = Math.max(0, f.y - 60);
-    // las listas largas tardan en dibujar las filas, y al volver del detalle la tabla se redibuja corrida unos píxeles.
-    // El corrimiento se calcula comparando los técnicos visibles con los leídos al principio; el detalle comprueba luego la orden.
+    // Se busca la fila por su NÚMERO DE ORDEN (no por la posición leída al principio, que puede quedar descuadrada):
+    // se muestra la columna "Orden de trabajo", se ubica la celda con esa orden y luego se abre la actividad de esa misma fila.
     const pos = c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.top - p.top), Math.round(r.left - p.left)]; };
-    const buscar = () => {
-      const cs = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')];
-      // solo las filas cercanas: OFS puede reordenar las órdenes de la misma hora en otras partes de la lista
-      const vis = cs.map(c => [pos(c), c]).filter(([[y, x]]) => x === window.__ndxR && Math.abs(y - f.y) < 450).map(([[y], c]) => [y, norm(c)]);
-      window.__ndDiag = { ot: f.ot, y: f.y, sh: sc.scrollHeight, st: Math.round(sc.scrollTop), vis: vis.length };
-      if (vis.length < 5) return null;
-      // puntaje de cada corrimiento posible; si la lectura inicial guardó filas en dos posiciones, varios calzan:
-      // se prueban de mejor a peor hasta uno que caiga justo en una fila del mismo técnico
-      const cand = [];
-      for (let d = -400; d <= 400; d++) {
-        const n = vis.filter(([y, t]) => window.__ndfilas[y - d] === t).length;
-        if (n >= vis.length * 0.7) cand.push([n, d]);
-      }
-      cand.sort((p, q) => q[0] - p[0] || Math.abs(p[1]) - Math.abs(q[1]));
-      Object.assign(window.__ndDiag, { cand: cand.slice(0, 4) });
-      const elegido = cand.find(([, d]) => vis.some(([y, t]) => y === f.y + d && t === f.recurso));
-      if (!elegido) return null;
-      const y0 = f.y + elegido[1];
-      return cs.find(c => { const [y, x] = pos(c); return y === y0 && x === 0; });
-    };
+    const celdas = () => [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')];
+    // OFS carga las filas por partes: bajar poco a poco hasta que exista la zona de la fila
+    for (let i = 0; i < 60 && sc.scrollHeight < f.y + 200; i++) { sc.scrollTop = sc.scrollHeight; await sleep(600); }
+    sc.scrollLeft = Math.max(0, window.__ndxO - 300);
+    let yOT = null;
+    for (const delta of [0, -400, 400, -800, 800, -1600, 1600, -3200, 3200]) {
+      sc.scrollTop = Math.max(0, f.y - 60 + delta); await sleep(700);
+      const c = await esperar(() => celdas().find(c => norm(c) === f.ot), 2500);
+      if (c) { yOT = pos(c)[0]; break; }
+    }
+    window.__ndDiag = { ot: f.ot, y: f.y, yOT, sh: sc.scrollHeight };
+    if (yOT === null) { out.push({ ot: f.ot, error: 'no encontré la orden en la tabla' }); continue; }
+    sc.scrollLeft = 0;
+    const buscar = () => celdas().find(c => { const [y, x] = pos(c); return y === yOT && x === 0; });
     const btn = await esperar(buscar, 6000);
     const b = btn && (btn.querySelector('[role=button], button') || btn);
     if (!b) { out.push({ ot: f.ot, error: 'no encontré la fila' }); continue; }
