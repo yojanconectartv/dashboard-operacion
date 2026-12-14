@@ -31,7 +31,8 @@ async function ofsNoDone(maxN, desde) {
     const filas = {};
     for (const [k, v] of mapa) { const [y, x] = k.split('|').map(Number); (filas[y] = filas[y] || {})[x] = v; }
     window.__ndfilas = Object.fromEntries(Object.entries(filas).map(([y, f]) => [y, f[xR]])); window.__ndxR = xR;
-    return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot);
+    return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot)
+      .filter((f, i, a) => a.findIndex(g => g.ot === f.ot) === i);   // la tabla puede correrse durante la lectura y repetir filas
   };
   // la lista del día se lee una vez (desde = 0) y se reutiliza en las tandas siguientes
   window.__ndError = null;
