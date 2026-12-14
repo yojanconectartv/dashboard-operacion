@@ -18,7 +18,7 @@ def test_metas_noviembre_son_las_de_la_app():
     m = {(r['mes'], r['supervisor']): r['meta'] for r in json.load(open(METAS))}
     assert round(m[('2026-11', 'Jeisson Rivas')] / 1e6, 1) == 138.2
     assert round(m[('2026-11', 'Edwar Lozano')] / 1e6, 1) == 140.0
-    assert {s for (mes, s) in m if mes == '2026-11'} == SUPERV
+    assert {s for (mes, s) in m if mes == '2026-11'} == SUPERV - {'Oscar Pedrozo'}   # Oscar entra en diciembre
 
 
 def test_metas_solo_supervisores_conocidos():
