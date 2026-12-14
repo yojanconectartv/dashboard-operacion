@@ -54,15 +54,18 @@ async function ofsNoDone(maxN, desde) {
       const vis = cs.map(c => [pos(c), c]).filter(([[y, x]]) => x === window.__ndxR && Math.abs(y - f.y) < 450).map(([[y], c]) => [y, norm(c)]);
       window.__ndDiag = { ot: f.ot, y: f.y, sh: sc.scrollHeight, st: Math.round(sc.scrollTop), vis: vis.length };
       if (vis.length < 5) return null;
-      let mejor = null, pts = 0;
+      // puntaje de cada corrimiento posible; si la lectura inicial guardó filas en dos posiciones, varios calzan:
+      // se prueban de mejor a peor hasta uno que caiga justo en una fila del mismo técnico
+      const cand = [];
       for (let d = -400; d <= 400; d++) {
         const n = vis.filter(([y, t]) => window.__ndfilas[y - d] === t).length;
-        if (n > pts) { pts = n; mejor = d; }
+        if (n >= vis.length * 0.7) cand.push([n, d]);
       }
-      Object.assign(window.__ndDiag, { mejor, pts });
-      if (mejor === null || pts < vis.length * 0.7) return null;
-      const y0 = f.y + mejor;
-      if (!vis.some(([y, t]) => y === y0 && t === f.recurso)) return null;
+      cand.sort((p, q) => q[0] - p[0] || Math.abs(p[1]) - Math.abs(q[1]));
+      Object.assign(window.__ndDiag, { cand: cand.slice(0, 4) });
+      const elegido = cand.find(([, d]) => vis.some(([y, t]) => y === f.y + d && t === f.recurso));
+      if (!elegido) return null;
+      const y0 = f.y + elegido[1];
       return cs.find(c => { const [y, x] = pos(c); return y === y0 && x === 0; });
     };
     const btn = await esperar(buscar, 6000);
