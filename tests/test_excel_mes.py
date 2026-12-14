@@ -216,3 +216,27 @@ def test_codigos_sin_precio_conocidos_valen_cero(tmp_path):
     pd.DataFrame([dict(CODIGO='BRW1', Precio=300000)]).to_excel(ant, sheet_name='Presupuesto', index=False)
     p = mapa_precios([ant])
     assert p['NFXTOTEP'] == 0 and p['BRW1'] == 300000
+
+
+def test_nodone_agrega_la_razon_a_las_actividades_no_completadas(tmp_path):
+    import json, datetime as dt, openpyxl
+    from tools.excel_mes import crear, agregar_nodone
+    f = tmp_path / 'Seguimiento Operacion Diciembre.xlsx'
+    crear(str(f))
+    wb = openpyxl.load_workbook(f); ws = wb['Actividades']
+    base = [1, 'TEC', '07-13', dt.datetime(2026, 12, 14), 'SUP', 'MANT', 'Mant', None, 'Arreglos', None, None, None, None, 'N', 1, 0, None]
+    for orden, estado in [(9468065, 'No completado'), (9509421, 'No completado'), (9400000, 'Completado')]:
+        r = list(base); r[7] = orden; r[12] = estado; ws.append(r)
+    wb.save(f)
+    j = tmp_path / 'nd.json'
+    json.dump([{'ot': '9468065_L_CO_781', 'razon': 'CLIENTE RECIBE PERO NO PUEDE ATENDER', 'ok': True},
+               {'ot': '9509421_L_CO_781', 'razon': 'PROBLEMAS RED EXTERNA / ODN / HFC', 'ok': True},
+               {'ot': '9999999_L_CO_781', 'razon': 'X', 'ok': True}], open(j, 'w'))
+    assert agregar_nodone(str(f), str(j), dt.date(2026, 12, 14)) == 2
+    ws = openpyxl.load_workbook(f)['Actividades']
+    enc = [c.value for c in ws[1]]
+    assert enc[-1] == 'No Done Razones'
+    vals = {r[7]: r[-1] for r in ws.iter_rows(min_row=2, values_only=True)}
+    assert vals == {9468065: 'CLIENTE RECIBE PERO NO PUEDE ATENDER', 9509421: 'PROBLEMAS RED EXTERNA / ODN / HFC', 9400000: None}
+    assert agregar_nodone(str(f), str(j), dt.date(2026, 12, 14)) == 2      # repetir no duplica la columna
+    assert [c.value for c in openpyxl.load_workbook(f)['Actividades'][1]].count('No Done Razones') == 1

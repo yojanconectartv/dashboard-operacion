@@ -1,0 +1,55 @@
+// Lee la razón "No Done Razones" de cada actividad No completado de la Vista de lista de OFS (Consola de despacho).
+// Solo LEE: abre el detalle de cada orden, toma el campo y vuelve a la lista. La columna no existe en la Vista de lista,
+// por eso hay que entrar al detalle. Uso (javascript_tool, en la Vista de lista con la fecha elegida):
+//   <contenido de este archivo>
+//   await ofsNoDone()        → {no_completadas, leidas: [{ot, recurso, ot_detalle, razon, notas_cierre, ok}]}
+async function ofsNoDone(maxN) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const norm = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
+  const grid0 = () => document.getElementById('datagrid-top') || document.querySelector('oj-data-grid');
+  const esperar = async (f, ms) => { for (let t = 0; t < ms; t += 250) { const v = f(); if (v) return v; await sleep(250); } return null; };
+  const scroller = g => { let e = g.querySelector('.oj-datagrid-cell').parentElement; while (e && !(e.scrollHeight > e.clientHeight + 5 || e.scrollWidth > e.clientWidth + 5)) e = e.parentElement; return e; };
+  // 1) lista de OT no completadas (columna Orden de trabajo) leyendo la tabla completa
+  const leerTabla = async () => {
+    const g = grid0(), sc = scroller(g), mapa = new Map(), cab = new Map();
+    const rec = () => {
+      for (const c of g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')) {
+        const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect();
+        mapa.set(Math.round(r.top - p.top) + '|' + Math.round(r.left - p.left), norm(c));
+      }
+      for (const h of g.querySelectorAll('.oj-datagrid-column-header-cell')) { const p = h.parentElement.getBoundingClientRect(); const x = Math.round(h.getBoundingClientRect().left - p.left); if (norm(h)) cab.set(norm(h), x); }
+    };
+    for (let L = 0; L < 12; L++) {
+      sc.scrollTop = 0; await sleep(400);
+      for (let q = 0; q < 200; q++) { rec(); const a = sc.scrollTop; sc.scrollTop += sc.clientHeight * 0.8; await sleep(300); if (sc.scrollTop === a) { rec(); break; } }
+      const a = sc.scrollLeft; sc.scrollLeft += sc.clientWidth * 0.9; await sleep(500); if (sc.scrollLeft === a) break;
+    }
+    sc.scrollLeft = 0; sc.scrollTop = 0;
+    const xE = cab.get('Estado'), xO = cab.get('Orden de trabajo'), xR = cab.get('Recurso');
+    const filas = {};
+    for (const [k, v] of mapa) { const [y, x] = k.split('|').map(Number); (filas[y] = filas[y] || {})[x] = v; }
+    return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot);
+  };
+  const pend = await leerTabla();
+  const out = [];
+  for (const f of pend.slice(0, maxN || 999)) {
+    const g = grid0(), sc = scroller(g);
+    sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60); await sleep(700);
+    const btn = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && Math.round(r.left - p.left) === 0; });
+    const b = btn && (btn.querySelector('[role=button], button, .activity, div') || btn);
+    if (!b) { out.push({ ot: f.ot, error: 'no encontré la fila' }); continue; }
+    b.click(); await sleep(1500);
+    const det = await esperar(() => [...document.querySelectorAll('a, button, span')].find(e => norm(e) === 'Detalles' && e.offsetParent), 4000);
+    if (!det) { out.push({ ot: f.ot, error: 'sin tarjeta' }); document.body.click(); continue; }
+    det.click();
+    const ok = await esperar(() => document.title.startsWith('Detalles de actividad') && /OT No\.:/.test(document.body.innerText), 10000);
+    const t = document.body.innerText;
+    const campo = (n) => (t.match(new RegExp(n + '\\s*\\n([^\\n]*)')) || [])[1]?.trim() || '';
+    const otLeida = campo('OT No\\.:');
+    out.push({ ot: f.ot, recurso: f.recurso, ot_detalle: otLeida, razon: campo('No Done Razones'), notas_cierre: campo('Notas Cierre').slice(0, 200), ok: !!ok && otLeida === f.ot });
+    history.back();
+    await esperar(() => grid0() && grid0().querySelector('.oj-datagrid-databody .oj-datagrid-cell') && !document.title.startsWith('Detalles'), 15000);
+    await sleep(1500);
+  }
+  return { no_completadas: pend.length, leidas: out };
+}

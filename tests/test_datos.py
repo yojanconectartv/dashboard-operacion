@@ -2,7 +2,7 @@ import json
 
 ESC = 'data/escala_bono.json'
 METAS = 'data/metas.json'
-SUPERV = {'Darwin Suárez', 'Jeisson Rivas', 'William Reina', 'Edwar Lozano', 'Alexander Pedraza', 'Juan Pablo Forero'}
+SUPERV = {'Darwin Suárez', 'Jeisson Rivas', 'William Reina', 'Edwar Lozano', 'Alexander Pedraza', 'Juan Pablo Forero', 'Oscar Pedrozo'}
 
 
 def test_escala_tiene_los_parametros_de_conectarapp():

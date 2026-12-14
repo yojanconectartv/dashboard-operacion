@@ -345,6 +345,35 @@ def agregar_presupuesto(path, base_path, personal_path, precios, ciudad='IBA'):
     return len(b), sorted(sin_precio)
 
 
+
+def agregar_nodone(path, json_path, fecha):
+    """Pone en la hoja Actividades la columna 'No Done Razones' de las órdenes No completado del día `fecha`.
+    json_path: lista [{ot: '9468065_L_CO_781', razon, ok}] leída del detalle de cada actividad en OFS (tools/ofs_nodone.js).
+    Devuelve cuántas filas quedaron con razón."""
+    import json
+    datos = {}
+    for d in json.load(open(json_path, encoding='utf-8')):
+        if d.get('ok') and d.get('razon'):
+            try: datos[int(str(d['ot']).split('_')[0])] = d['razon']
+            except ValueError: pass
+    wb = openpyxl.load_workbook(path)
+    ws = wb['Actividades']
+    enc = [c.value for c in ws[1]]
+    if 'No Done Razones' not in enc:
+        ws.cell(1, len(enc) + 1, 'No Done Razones'); enc.append('No Done Razones')
+    iO, iF, iE, iR = (enc.index(c) + 1 for c in ('Orden', 'Fecha', 'Estado', 'No Done Razones'))
+    n = 0
+    for r in range(2, ws.max_row + 1):
+        f = ws.cell(r, iF).value
+        f = f.date() if isinstance(f, dt.datetime) else f
+        if f != fecha or ws.cell(r, iE).value != 'No completado': continue
+        try: o = int(ws.cell(r, iO).value)
+        except (TypeError, ValueError): continue
+        if o in datos:
+            ws.cell(r, iR, datos[o]); n += 1
+    wb.save(path)
+    return n
+
 if __name__ == '__main__':
     if sys.argv[1] == 'crear':
         crear(sys.argv[2])
@@ -361,6 +390,9 @@ if __name__ == '__main__':
         # presupuesto <archivo.xlsx> <Base_INFORME_CUENTA.xlsx> <Control_Personal.xlsx> <Seguimiento de meses anteriores.xlsx> ...
         n, sp = agregar_presupuesto(sys.argv[2], sys.argv[3], sys.argv[4], mapa_precios(sys.argv[5:]))
         print('Presupuesto (Ibagué):', n, 'filas; códigos sin precio:', sp or 'ninguno')
+    elif sys.argv[1] == 'nodone':
+        # nodone <archivo.xlsx> <nodone.json> <AAAA-MM-DD>
+        print('Razones No Done:', agregar_nodone(sys.argv[2], sys.argv[3], dt.date.fromisoformat(sys.argv[4])))
     elif sys.argv[1] == 'actividades':
         # actividades <archivo.xlsx> <ofs.tsv> <Control_Personal.xlsx> <excel de meses anteriores> ...
         n = agregar_actividades(sys.argv[2], sys.argv[3], sys.argv[4], mapa_actividad(sys.argv[5:]))
