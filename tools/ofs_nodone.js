@@ -32,17 +32,18 @@ async function ofsNoDone(maxN, desde) {
     for (const [k, v] of mapa) { const [y, x] = k.split('|').map(Number); (filas[y] = filas[y] || {})[x] = v; }
     return Object.entries(filas).map(([y, f]) => ({ y: +y, estado: f[xE], ot: f[xO], recurso: f[xR] })).filter(f => f.estado === 'No completado' && f.ot);
   };
-  const pend = await leerTabla();
+  // la lista del día se lee una vez (desde = 0) y se reutiliza en las tandas siguientes
+  const pend = (desde && window.__ndpend) ? window.__ndpend : (window.__ndpend = await leerTabla());
   const out = [];
   for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
     sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60); await sleep(700);
     const btn = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && Math.round(r.left - p.left) === 0; });
-    const b = btn && (btn.querySelector('[role=button], button, .activity, div') || btn);
+    const b = btn && (btn.querySelector('[role=button], button') || btn);
     if (!b) { out.push({ ot: f.ot, error: 'no encontré la fila' }); continue; }
     b.click(); await sleep(1500);
     const det = await esperar(() => [...document.querySelectorAll('a, button, span')].find(e => norm(e) === 'Detalles' && e.offsetParent), 4000);
-    if (!det) { out.push({ ot: f.ot, error: 'sin tarjeta' }); document.body.click(); continue; }
+    if (!det) { out.push({ ot: f.ot, error: 'sin tarjeta' }); continue; }
     det.click();
     const ok = await esperar(() => document.title.startsWith('Detalles de actividad') && /OT No\.:/.test(document.body.innerText), 10000);
     const t = document.body.innerText;
@@ -63,6 +64,6 @@ function ofsNoDoneDescargar(archivo) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], { type: 'application/json' }));
   a.download = archivo; document.body.appendChild(a); a.click(); a.remove();
-  window.__nodone = [];
+  window.__nodone = []; window.__ndpend = null;
   return { archivo, filas: datos.length, con_razon: datos.filter(d => d.ok && d.razon).length };
 }
