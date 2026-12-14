@@ -2,8 +2,9 @@
 // Solo LEE: abre el detalle de cada orden, toma el campo y vuelve a la lista. La columna no existe en la Vista de lista,
 // por eso hay que entrar al detalle. Uso (javascript_tool, en la Vista de lista con la fecha elegida):
 //   <contenido de este archivo>
-//   await ofsNoDone()        → {no_completadas, leidas: [{ot, recurso, ot_detalle, razon, notas_cierre, ok}]}
-async function ofsNoDone(maxN) {
+//   await ofsNoDone(15, 0), luego ofsNoDone(15, 15)...  → {no_completadas, leidas: [{ot, recurso, ot_detalle, razon, notas_cierre, ok}]}
+// ok=false si el detalle abierto no es el de esa orden (no usar esa razón).
+async function ofsNoDone(maxN, desde) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const norm = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
   const grid0 = () => document.getElementById('datagrid-top') || document.querySelector('oj-data-grid');
@@ -32,7 +33,7 @@ async function ofsNoDone(maxN) {
   };
   const pend = await leerTabla();
   const out = [];
-  for (const f of pend.slice(0, maxN || 999)) {
+  for (const f of pend.slice(desde || 0, (desde || 0) + (maxN || 999))) {
     const g = grid0(), sc = scroller(g);
     sc.scrollLeft = 0; sc.scrollTop = Math.max(0, f.y - 60); await sleep(700);
     const btn = [...g.querySelectorAll('.oj-datagrid-databody .oj-datagrid-cell')].find(c => { const p = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect(); return Math.round(r.top - p.top) === f.y && Math.round(r.left - p.left) === 0; });
