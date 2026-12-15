@@ -17,3 +17,6 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated;
 grant select, insert, delete on storage.objects to authenticated;
 grant usage on schema public to anon, authenticated;
+
+-- Igual que Supabase: anon y authenticated reciben EXECUTE en funciones nuevas.
+alter default privileges in schema public grant execute on functions to anon, authenticated;

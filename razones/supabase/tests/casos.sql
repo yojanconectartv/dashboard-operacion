@@ -261,3 +261,13 @@ do $$ begin assert (select count(*) from sin_autorizacion where fecha='2026-12-1
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
 do $$ begin assert (select count(*) from sin_autorizacion) = 0, 'técnico ve el cruce'; end $$; rollback;
 \echo OK guardar_cruce
+
+-- anon_no_ejecuta_funciones_internas
+begin; set local role anon;
+do $$ begin
+  begin perform nombre_de('00000000-0000-0000-0000-0000000000a1'); raise exception 'FALLO anon leyó nombre';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin perform cambiar_clave('00000000-0000-0000-0000-0000000000a1', 'xxxxxx'); raise exception 'FALLO anon cambia clave';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK anon_no_ejecuta_funciones_internas

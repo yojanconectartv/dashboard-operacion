@@ -31,5 +31,5 @@ begin
   get diagnostics n = row_count;
   return n;
 end $$;
-revoke all on function public.guardar_cruce from public;
+revoke all on function public.guardar_cruce from public, anon;
 grant execute on function public.guardar_cruce to anon, authenticated;

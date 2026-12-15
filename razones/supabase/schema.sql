@@ -182,7 +182,7 @@ end $$;
 
 revoke all on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.reporte_autorizaciones, public.mi_rol, public.es_encargado, public.es_admin,
-  public.es_tecnico, public.nombre_de from public;
+  public.es_tecnico, public.nombre_de from public, anon;
 grant execute on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de
   to authenticated;
@@ -192,7 +192,7 @@ grant execute on function public.reporte_autorizaciones to anon, authenticated;
 create or replace function public.supervisores() returns table(id uuid, nombre text)
 language sql stable security definer set search_path = public as
 $$ select id, nombre from usuarios where rol = 'supervisor' and estado = 'activo' order by nombre $$;
-revoke all on function public.supervisores from public;
+revoke all on function public.supervisores from public, anon;
 grant execute on function public.supervisores to anon, authenticated;
 
 -- Archivos: carpeta privada "soportes", cada técnico sube en su carpeta.
