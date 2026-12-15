@@ -55,7 +55,20 @@ async def main():
                 if rol == 'admin':
                     await pg.click('[data-tab="reg"]'); await pg.wait_for_timeout(500)
                     t = await pg.inner_text('body'); assert 'Pedro Pendiente' in t and 'Pendientes (1)' in t, t
+                    for tab in ['cola', 'hist', 'reg', 'salir']:
+                        assert await pg.locator(f'[data-tab="{tab}"]').count() == 1, f'falta pestaña {tab} en Registros'
                     await pg.screenshot(path=f'{OUT}/admin-reg.png')
+                    await pg.click('[data-v="act"]'); await pg.wait_for_timeout(400)
+                    pg.on('dialog', lambda d: errores.append('usó ventana del navegador: ' + d.message))
+                    await pg.click('[data-clave]'); await pg.wait_for_timeout(200)
+                    await pg.fill('[data-nueva-clave]', 'abc'); await pg.click('[data-guardar-clave]'); await pg.wait_for_timeout(200)
+                    assert 'al menos 6' in await pg.inner_text('body')
+                    await pg.fill('[data-nueva-clave]', 'temporal123'); await pg.click('[data-guardar-clave]'); await pg.wait_for_timeout(300)
+                    assert 'Contraseña cambiada' in await pg.inner_text('body')
+                    assert any(c[1] == 'cambiar_clave' for c in await pg.evaluate('window.__llamadas'))
+                    await pg.screenshot(path=f'{OUT}/admin-clave.png')
+                    await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(400)
+                    assert '¿Quién autorizó?' in await pg.inner_text('body')
                 if errores: fallas.append(f'{rol}: {errores}')
                 print('OK', rol)
                 await ctx.close()

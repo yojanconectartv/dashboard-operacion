@@ -25,9 +25,9 @@ async function purgarSoportes() {
 async function registros() {
   purgarSoportes();
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
-    <div class="cuerpo"><div class="pestanas" id="tabs"><button data-t="cola">Por autorizar</button><button class="on">Registros</button></div>
+    <div class="cuerpo">${encargado.pestanas('reg')}
       <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
-  app.querySelector('#tabs').onclick = ev => { if (ev.target.dataset.t === 'cola') encargado.volverACola(); };
+  encargado.conectarPestanas(app);
   const { data, error } = await sb.from('usuarios')
     .select('id,cedula,nombre,celular,rol,estado,supervisor_id,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
   if (error) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(error))}</div>`; return; }
@@ -42,7 +42,7 @@ async function registros() {
   app.querySelector('#lista').innerHTML = lista.length ? lista.map(u => `
     <div class="tarjeta" data-id="${u.id}">
       <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}</span></div>
-      <div class="meta">C.C. ${esc(u.cedula)} · ${esc(u.celular ?? '')} · ${hace(u.creado_en)}</div>
+      <div class="meta">${[`C.C. ${esc(u.cedula)}`, esc(u.celular ?? ''), hace(u.creado_en)].filter(Boolean).join(' · ')}</div>
       ${u.supervisor_id ? `<div class="meta">Supervisor: ${esc(nombre(u.supervisor_id) ?? '—')}</div>` : ''}
       <label>Rol<select data-rol>${ROLES.map(([v, t]) => `<option value="${v}" ${v === u.rol ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="fila2">${u.estado === 'activo'
@@ -50,20 +50,33 @@ async function registros() {
         : u.estado === 'pendiente'
           ? '<button class="btn sec" data-acc="rechazado">Rechazar</button><button class="btn ok" data-acc="activo">Aprobar</button>'
           : '<span></span><button class="btn ok" data-acc="activo">Reactivar</button>'}</div>
-      ${u.estado === 'activo' ? '<button class="btn plano" data-clave>Cambiar contraseña</button>' : ''}
+      ${u.estado === 'activo' ? `<button class="btn plano" data-clave>Cambiar contraseña</button>
+        <div class="fila2" data-caja-clave style="display:none"><input type="text" data-nueva-clave placeholder="Nueva contraseña (mín. 6)" autocomplete="off">
+          <button class="btn ok" data-guardar-clave>Guardar</button></div>` : ''}
       <p class="err"></p></div>`).join('') : '<p class="vacio">No hay registros aquí.</p>';
   app.querySelector('#lista').onclick = async ev => {
     const t = ev.target.closest('.tarjeta'); if (!t) return;
-    const err = t.querySelector('.err');
+    const err = t.querySelector('.err'); err.style.color = '';
     if (ev.target.dataset.acc) {
       const { error } = await sb.rpc('aprobar_registro', { p_usuario: t.dataset.id, p_estado: ev.target.dataset.acc, p_rol: t.querySelector('[data-rol]').value });
       if (error) { err.textContent = mensajeError(error); return; }
       registros();
     } else if ('clave' in ev.target.dataset) {
-      const clave = prompt('Nueva contraseña temporal (mínimo 6). Dísela a la persona para que entre.');
-      if (!clave) return;
+      const caja = t.querySelector('[data-caja-clave]');
+      caja.style.display = caja.style.display === 'none' ? '' : 'none';
+      err.textContent = 'Escribe una contraseña temporal y dísela a la persona para que entre.';
+      t.querySelector('[data-nueva-clave]').focus();
+    } else if ('guardarClave' in ev.target.dataset) {
+      const clave = t.querySelector('[data-nueva-clave]').value.trim();
+      if (clave.length < 6) { err.textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+      ev.target.disabled = true;
       const { error } = await sb.rpc('cambiar_clave', { p_usuario: t.dataset.id, p_clave: clave });
-      err.textContent = error ? mensajeError(error) : 'Contraseña cambiada.';
+      ev.target.disabled = false;
+      if (error) { err.textContent = mensajeError(error); return; }
+      t.querySelector('[data-nueva-clave]').value = '';
+      t.querySelector('[data-caja-clave]').style.display = 'none';
+      err.style.color = 'var(--verde)';
+      err.textContent = 'Contraseña cambiada. Ya puede entrar con la nueva.';
     }
   };
 }

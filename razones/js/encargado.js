@@ -16,12 +16,12 @@ export function iniciar(perfil, pestanasExtra = []) {
   porAutorizar();
 }
 
-function pestanas(activa) {
+export function pestanas(activa) {
   const todas = [{ id: 'cola', titulo: 'Por autorizar' }, { id: 'hist', titulo: '¿Quién autorizó?' }, ...extras];
   return `<div class="pestanas" id="tabs">${todas.map(t => `<button data-tab="${t.id}" class="${t.id === activa ? 'on' : ''}">${esc(t.titulo)}</button>`).join('')}
     <button data-tab="salir">Salir</button></div>`;
 }
-function conectarPestanas(app) {
+export function conectarPestanas(app) {
   app.querySelector('#tabs').onclick = ev => {
     const id = ev.target.dataset?.tab; if (!id) return;
     clearInterval(timer);
