@@ -4,6 +4,7 @@ import { sb } from './sesion.js';
 import { cabecera, pintar, esc, mensajeError } from './ui.js';
 import { hace } from './logica.js';
 import * as encargado from './encargado.js';
+import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js';
 
 const ROLES = [['tecnico', 'Técnico'], ['supervisor', 'Supervisor'], ['interventor', 'Interventor'], ['backoffice', 'Back office']];
 const nombreRol = r => (ROLES.find(x => x[0] === r) ?? [r, 'Administrador'])[1];
@@ -26,8 +27,10 @@ async function registros() {
   purgarSoportes();
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
     <div class="cuerpo">${encargado.pestanas('reg')}
+      <button class="btn sec" id="cambiarSup">Cambiar supervisores con archivo</button>
       <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
   encargado.conectarPestanas(app);
+  app.querySelector('#cambiarSup').onclick = () => cambiarSupervisores();
   const { data, error } = await sb.from('usuarios')
     .select('id,cedula,nombre,celular,rol,estado,supervisor_id,supervisor_nombre,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
   if (error) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(error))}</div>`; return; }
@@ -78,5 +81,67 @@ async function registros() {
       err.style.color = 'var(--verde)';
       err.textContent = 'Contraseña cambiada. Ya puede entrar con la nueva.';
     }
+  };
+}
+
+// ---- Cambiar supervisores desde un archivo (Excel del control de personal o CSV) ----
+const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+
+async function leerTablas(file) {
+  if (/\.csv$/i.test(file.name)) return { [file.name]: tablaDesdeCSV(await file.text()) };
+  const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  return Object.fromEntries(wb.SheetNames.map(n => [n, XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' })]));
+}
+
+function cambiarSupervisores() {
+  const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Cambiar supervisores', volver: true })}
+    <div class="cuerpo">
+      <div class="aviso amar">Carga el Excel del control de personal (o un CSV) con las columnas <b>CEDULA</b> y <b>SUPERVISOR</b>. Antes de guardar te muestro qué técnicos cambian.</div>
+      <label>Archivo<input type="file" id="arch" accept=".xlsx,.xls,.csv"></label>
+      <label id="lhoja" style="display:none">Hoja<select id="hoja"></select></label>
+      <div id="vista"></div>
+    </div>`);
+  app.querySelector('[data-volver]').onclick = () => registros();
+  let tablas = {};
+  const vista = app.querySelector('#vista');
+  const calcular = async () => {
+    vista.innerHTML = '<p class="vacio">Revisando…</p>';
+    try {
+      const filas = filasDesdeTabla(tablas[app.querySelector('#hoja').value]);
+      const [{ data: tecnicos, error }, { data: sups }] = await Promise.all([
+        sb.from('usuarios').select('cedula,nombre,supervisor_nombre').eq('rol', 'tecnico'),
+        sb.rpc('supervisores'),
+      ]);
+      if (error) throw error;
+      const plan = planCambios(filas, tecnicos, (sups ?? []).map(x => x.nombre));
+      vista.innerHTML = `
+        <div class="aviso verde">${plan.cambios.length} técnico(s) cambian de supervisor · ${plan.sinCambio} sin cambio · ${plan.noRegistrados} del archivo aún no están registrados en la app.</div>
+        ${plan.noReconocidos.length ? `<div class="aviso rojo">No reconocí estos supervisores (esas filas no se tocan): ${plan.noReconocidos.map(esc).join(', ')}</div>` : ''}
+        ${plan.cambios.map(c => `<div class="tarjeta"><div class="tit">${esc(c.nombre)}</div><div class="meta">${esc(c.de)} → <b>${esc(c.a)}</b></div></div>`).join('')}
+        ${plan.cambios.length ? `<button class="btn ok" id="aplicar">Guardar ${plan.cambios.length} cambio(s)</button>` : ''}
+        <p class="err" id="e"></p>`;
+      const b = vista.querySelector('#aplicar');
+      if (b) b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Guardando…';
+        const { data: n, error: e2 } = await sb.rpc('cambiar_supervisores', { p_cambios: plan.cambios.map(c => ({ cedula: c.cedula, supervisor: c.a })) });
+        if (e2) { vista.querySelector('#e').textContent = mensajeError(e2); b.disabled = false; b.textContent = 'Reintentar'; return; }
+        vista.innerHTML = `<div class="aviso verde">Listo: ${n} técnico(s) quedaron con su nuevo supervisor.</div>`;
+      };
+    } catch (e) { vista.innerHTML = `<div class="aviso rojo">${esc(mensajeError(e))}</div>`; }
+  };
+  app.querySelector('#arch').onchange = async ev => {
+    const file = ev.target.files[0]; if (!file) return;
+    vista.innerHTML = '<p class="vacio">Leyendo archivo…</p>';
+    try { tablas = await leerTablas(file); } catch (e) { vista.innerHTML = `<div class="aviso rojo">No pude leer el archivo: ${esc(mensajeError(e))}</div>`; return; }
+    const validas = Object.keys(tablas).filter(n => { try { filasDesdeTabla(tablas[n]); return true; } catch { return false; } });
+    if (!validas.length) { vista.innerHTML = '<div class="aviso rojo">Ninguna hoja tiene las columnas CEDULA y SUPERVISOR.</div>'; return; }
+    const mes = MESES[new Date().getMonth()];
+    const porDefecto = validas.find(n => n.toUpperCase().includes(mes)) ?? validas[validas.length - 1];
+    const sel = app.querySelector('#hoja');
+    sel.innerHTML = validas.map(n => `<option ${n === porDefecto ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    app.querySelector('#lhoja').style.display = validas.length > 1 ? '' : 'none';
+    sel.onchange = calcular;
+    calcular();
   };
 }

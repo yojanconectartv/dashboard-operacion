@@ -28,7 +28,7 @@ async def main():
                 if rol == 'none':
                     assert 'Entrar' in txt, txt
                     await pg.click('#crear'); await pg.wait_for_timeout(400)
-                    assert await pg.locator('[name=supervisor] option').count() == 7, 'no salen los 6 supervisores'
+                    assert await pg.locator('[name=supervisor] option').count() == 9, 'no salen los 8 supervisores'
                     await pg.select_option('[name=supervisor]', 'Oscar Pedrozo')
                     await pg.fill('[name=nombre]', 'Tecnico Nuevo'); await pg.fill('[name=cedula]', '1234567'); await pg.fill('[name=celular]', '3001234567'); await pg.fill('[name=clave]', 'xxxxxx')
                     await pg.click('.btn.pri'); await pg.wait_for_timeout(400)
@@ -75,6 +75,18 @@ async def main():
                     await pg.screenshot(path=f'{OUT}/admin-clave.png')
                     await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(400)
                     assert '¿Quién autorizó?' in await pg.inner_text('body')
+                    await pg.click('[data-tab="reg"]'); await pg.wait_for_timeout(400)
+                    await pg.click('#cambiarSup'); await pg.wait_for_timeout(300)
+                    await pg.set_input_files('#arch', files=[{'name': 'control.csv', 'mimeType': 'text/csv',
+                        'buffer': 'CEDULA;NOMBRE;SUPERVISOR\n1.110.000.002;JUAN;JEISSON RIVAS\n999999;X;OSCAR PEDROZO\n888;Y;FULANO DE TAL\n'.encode()}])
+                    await pg.wait_for_timeout(600)
+                    t = await pg.inner_text('body')
+                    assert 'Juan Andrés Salcedo' in t and 'William Reina → Jeisson Edelber Rivas Segovia' in t and 'FULANO DE TAL' in t, t
+                    await pg.screenshot(path=f'{OUT}/admin-sup.png')
+                    await pg.click('#aplicar'); await pg.wait_for_timeout(400)
+                    assert '1 técnico(s) quedaron' in await pg.inner_text('body')
+                    cs = [c for c in await pg.evaluate('window.__llamadas') if c[1] == 'cambiar_supervisores']
+                    assert cs[0][2]['p_cambios'] == [{'cedula': '1110000002', 'supervisor': 'Jeisson Edelber Rivas Segovia'}], cs
                 if errores: fallas.append(f'{rol}: {errores}')
                 print('OK', rol)
                 await ctx.close()

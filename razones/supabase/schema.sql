@@ -31,7 +31,8 @@ alter table public.usuarios add column if not exists supervisor_nombre text;
 create table if not exists public.supervisores_ibague(nombre text primary key, activo boolean not null default true);
 alter table public.supervisores_ibague enable row level security;
 insert into public.supervisores_ibague(nombre) values
- ('Alexander Pedraza'),('Darwin Suárez'),('Edwar Lozano'),('Juan Pablo Forero'),('Oscar Pedrozo'),('William Reina')
+ ('Alexander Pedraza'),('Darwin Suárez'),('Dilmer Castillo Peralta'),('Edwar Lozano'),('Jeisson Edelber Rivas Segovia'),
+ ('Juan Pablo Forero'),('Oscar Pedrozo'),('William Reina')
 on conflict (nombre) do nothing;
 
 create table if not exists public.solicitudes(
@@ -210,6 +211,23 @@ language sql stable security definer set search_path = public as
 $$ select nombre from supervisores_ibague where activo order by nombre $$;
 revoke all on function public.supervisores from public, anon;
 grant execute on function public.supervisores to anon, authenticated;
+
+-- Yojan cambia el supervisor de varios técnicos a la vez (desde un archivo). Devuelve cuántos cambió.
+create or replace function public.cambiar_supervisores(p_cambios json) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not es_admin() then raise exception 'Solo el administrador'; end if;
+  update usuarios u set supervisor_nombre = c->>'supervisor'
+    from json_array_elements(p_cambios) c
+   where u.cedula = c->>'cedula' and u.rol = 'tecnico'
+     and exists (select 1 from supervisores_ibague s where s.nombre = c->>'supervisor' and s.activo)
+     and u.supervisor_nombre is distinct from c->>'supervisor';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.cambiar_supervisores from public, anon;
+grant execute on function public.cambiar_supervisores to authenticated;
 
 -- Archivos: carpeta privada "soportes", cada técnico sube en su carpeta.
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)

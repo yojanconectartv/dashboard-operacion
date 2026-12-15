@@ -42,7 +42,8 @@ export function createClient() {
     from: consulta,
     rpc: async (fn, args) => {
       window.__llamadas.push(['rpc', fn, args]);
-      if (fn === 'supervisores') return { data: ['Alexander Pedraza', 'Darwin Suárez', 'Edwar Lozano', 'Juan Pablo Forero', 'Oscar Pedrozo', 'William Reina'].map(nombre => ({ nombre })), error: null };
+      if (fn === 'supervisores') return { data: ['Alexander Pedraza', 'Darwin Suárez', 'Dilmer Castillo Peralta', 'Edwar Lozano', 'Jeisson Edelber Rivas Segovia', 'Juan Pablo Forero', 'Oscar Pedrozo', 'William Reina'].map(nombre => ({ nombre })), error: null };
+      if (fn === 'cambiar_supervisores') return { data: args.p_cambios.length, error: null };
       if (fn === 'tomar') return { data: { ok: true }, error: null };
       if (fn === 'responder') { db.solicitudes.find(s => s.id === args.p_id).estado = args.p_autorizar ? 'autorizada' : 'rechazada'; return { data: { ok: true }, error: null }; }
       return { data: null, error: null };

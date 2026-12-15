@@ -221,7 +221,9 @@ end $$; rollback;
 -- supervisores_sin_cedula (lista fija de Ibagué, sin depender de quién se ha registrado)
 begin; set local role anon;
 do $$ begin
-  assert (select count(*) from supervisores()) = 6, 'no son los 6 supervisores';
+  assert (select count(*) from supervisores()) = 8, 'no son los 8 supervisores';
+  assert exists (select 1 from supervisores() where nombre = 'Jeisson Edelber Rivas Segovia'), 'falta Jeisson';
+  assert exists (select 1 from supervisores() where nombre = 'Dilmer Castillo Peralta'), 'falta Dilmer';
   assert exists (select 1 from supervisores() where nombre = 'Oscar Pedrozo'), 'falta Oscar';
 end $$; rollback;
 \echo OK supervisores_sin_cedula
@@ -298,3 +300,19 @@ do $$ begin
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
 end $$; rollback;
 \echo OK limpieza_60_dias
+
+-- cambiar_supervisores (solo admin; solo técnicos; solo nombres de la lista)
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform cambiar_supervisores('[{"cedula":"1110000002","supervisor":"Oscar Pedrozo"}]'::json); raise exception 'FALLO no admin cambió';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+do $$ declare n int; begin
+  n := cambiar_supervisores('[{"cedula":"1110000002","supervisor":"Jeisson Edelber Rivas Segovia"},{"cedula":"1110000004","supervisor":"Oscar Pedrozo"},{"cedula":"1110000003","supervisor":"Inventado"}]'::json);
+  assert n = 1, 'debía cambiar solo 1, cambió ' || n;
+  assert (select supervisor_nombre from usuarios where cedula='1110000002') = 'Jeisson Edelber Rivas Segovia';
+  assert (select supervisor_nombre from usuarios where cedula='1110000004') is null, 'cambió a un no técnico';
+  assert (select supervisor_nombre from usuarios where cedula='1110000003') = 'Darwin Suárez', 'aceptó supervisor inventado';
+end $$; rollback;
+\echo OK cambiar_supervisores
