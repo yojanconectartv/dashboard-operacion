@@ -1,0 +1,44 @@
+import { RAZONES } from './razones.js';
+
+const OFS = new Set(RAZONES.map(r => r.ofs));
+
+export function normalizarCedula(txt) {
+  const limpio = String(txt ?? '').replace(/[\s.\-]/g, '');
+  if (!/^\d{5,12}$/.test(limpio)) throw new Error('Cédula inválida');
+  return limpio;
+}
+
+export const correoInterno = cedula => `${cedula}@razones.local`;
+
+export function limpiarOrden(txt) {
+  return String(txt ?? '').trim().split('_')[0];
+}
+
+export function validarSolicitud({ cuenta, orden, motivo, foto, soporte }) {
+  const errores = [];
+  if (!/^\d{4,12}$/.test(String(cuenta ?? '').trim())) errores.push('Escribe el número de cuenta (solo números).');
+  if (!/^\d{5,12}$/.test(limpiarOrden(orden))) errores.push('Escribe el número de orden (solo números).');
+  if (!OFS.has(motivo)) errores.push('Escoge una razón de la lista de OFS.');
+  if (!foto) errores.push('Falta la foto de la fachada.');
+  if (!soporte) errores.push('Falta la captura o grabación.');
+  return errores;
+}
+
+export function hace(fechaISO, ahora = new Date()) {
+  const min = Math.floor((ahora - new Date(fechaISO)) / 60000);
+  if (min < 1) return 'ahora';
+  if (min < 60) return `hace ${min} min`;
+  const fecha = new Date(fechaISO);
+  const mismoDia = fecha.toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) ===
+    ahora.toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
+  if (mismoDia) return `hace ${Math.floor(min / 60)} h`;
+  const ayer = new Date(ahora - 86400000);
+  if (fecha.toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) ===
+    ayer.toLocaleDateString('es-CO', { timeZone: 'America/Bogota' })) return 'ayer';
+  return fecha.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
+}
+
+export function planDeReduccion(ancho, alto, max = 1024) {
+  const escala = Math.min(1, max / Math.max(ancho, alto));
+  return { ancho: Math.round(ancho * escala), alto: Math.round(alto * escala) };
+}
