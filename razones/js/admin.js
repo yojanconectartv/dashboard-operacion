@@ -14,7 +14,16 @@ export function iniciar(perfil) {
   encargado.iniciar(perfil, [{ id: 'reg', titulo: 'Registros', abrir: registros }]);
 }
 
+// Borra los soportes de más de 60 días (las solicitudes y quién autorizó se conservan).
+async function purgarSoportes() {
+  try {
+    const { data } = await sb.rpc('soportes_vencidos');
+    if (data?.length) await sb.storage.from('soportes').remove(data);
+  } catch { /* se intenta la próxima vez */ }
+}
+
 async function registros() {
+  purgarSoportes();
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
     <div class="cuerpo"><div class="pestanas" id="tabs"><button data-t="cola">Por autorizar</button><button class="on">Registros</button></div>
       <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);

@@ -271,3 +271,24 @@ do $$ begin
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
 end $$; rollback;
 \echo OK anon_no_ejecuta_funciones_internas
+
+-- limpieza_60_dias (solo admin, solo archivos viejos)
+insert into storage.objects(bucket_id, name, created_at) values
+ ('soportes','00000000-0000-0000-0000-0000000000f1/viejo.jpg', now() - interval '61 days'),
+ ('soportes','00000000-0000-0000-0000-0000000000f1/nuevo.jpg', now() - interval '10 days');
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+do $$ begin
+  assert (select array_agg(n) from soportes_vencidos() n) = array['00000000-0000-0000-0000-0000000000f1/viejo.jpg'], 'vencidos mal';
+  delete from storage.objects where bucket_id='soportes' and name like '%/nuevo.jpg';
+  delete from storage.objects where bucket_id='soportes' and name like '%/viejo.jpg';
+end $$; commit;
+do $$ begin
+  assert (select count(*) from storage.objects where name like '%/nuevo.jpg') = 1, 'borró uno nuevo';
+  assert (select count(*) from storage.objects where name like '%/viejo.jpg') = 0, 'no borró el viejo';
+end $$;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+do $$ begin
+  begin perform soportes_vencidos(); raise exception 'FALLO técnico lista vencidos';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK limpieza_60_dias

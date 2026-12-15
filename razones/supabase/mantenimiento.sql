@@ -33,3 +33,20 @@ begin
 end $$;
 revoke all on function public.guardar_cruce from public, anon;
 grant execute on function public.guardar_cruce to anon, authenticated;
+
+-- Limpieza de soportes de más de 60 días: la hace la app cuando Yojan abre "Registros"
+-- (lista con esta función y borra por la API de Storage con su sesión; no se guarda ninguna llave secreta).
+create or replace function public.soportes_vencidos() returns setof text
+language plpgsql stable security definer set search_path = public, storage as $$
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador'; end if;
+  return query select o.name from storage.objects o
+    where o.bucket_id = 'soportes' and o.created_at < now() - interval '60 days'
+    order by o.created_at limit 1000;
+end $$;
+revoke all on function public.soportes_vencidos from public, anon;
+grant execute on function public.soportes_vencidos to authenticated;
+
+drop policy if exists soportes_borrar_vencidos on storage.objects;
+create policy soportes_borrar_vencidos on storage.objects for delete to authenticated using (
+  bucket_id = 'soportes' and public.es_admin() and created_at < now() - interval '60 days');
