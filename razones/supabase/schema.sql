@@ -25,6 +25,14 @@ create table if not exists public.usuarios(
   aprobado_en timestamptz
 );
 alter table public.usuarios enable row level security;
+alter table public.usuarios add column if not exists supervisor_nombre text;
+
+-- Supervisores de Ibagué (lista fija; el técnico escoge de aquí aunque el supervisor no se haya registrado).
+create table if not exists public.supervisores_ibague(nombre text primary key, activo boolean not null default true);
+alter table public.supervisores_ibague enable row level security;
+insert into public.supervisores_ibague(nombre) values
+ ('Alexander Pedraza'),('Darwin Suárez'),('Edwar Lozano'),('Juan Pablo Forero'),('Oscar Pedrozo'),('William Reina')
+on conflict (nombre) do nothing;
 
 create table if not exists public.solicitudes(
   id bigserial primary key,
@@ -95,7 +103,9 @@ grant select on public.personas to authenticated;
 grant usage on sequence public.solicitudes_id_seq to authenticated;
 
 -- Registro: el propio usuario crea su ficha, siempre pendiente y nunca admin.
-create or replace function public.registrar(p_cedula text, p_nombre text, p_celular text, p_rol text, p_supervisor uuid)
+drop function if exists public.registrar(text, text, text, text, uuid);
+create or replace function public.registrar(p_cedula text, p_nombre text, p_celular text, p_rol text,
+  p_supervisor uuid default null, p_supervisor_nombre text default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Debes iniciar sesión'; end if;
@@ -103,8 +113,13 @@ begin
   if (select email from auth.users where id = auth.uid()) <> p_cedula || '@razones.local' then
     raise exception 'La cédula no corresponde a la cuenta';
   end if;
-  insert into usuarios(id, cedula, nombre, celular, rol, supervisor_id)
-  values (auth.uid(), p_cedula, trim(p_nombre), p_celular, p_rol, case when p_rol = 'tecnico' then p_supervisor end);
+  if p_rol = 'tecnico' and not exists (select 1 from supervisores_ibague where nombre = p_supervisor_nombre and activo) then
+    raise exception 'Escoge tu supervisor a cargo';
+  end if;
+  insert into usuarios(id, cedula, nombre, celular, rol, supervisor_id, supervisor_nombre)
+  values (auth.uid(), p_cedula, trim(p_nombre), p_celular, p_rol,
+          case when p_rol = 'tecnico' then p_supervisor end,
+          case when p_rol = 'tecnico' then p_supervisor_nombre end);
 end $$;
 
 -- Tomar: marca "La revisa X". Se libera sola a los 5 minutos.
@@ -188,10 +203,11 @@ grant execute on function public.registrar, public.tomar, public.responder, publ
   to authenticated;
 grant execute on function public.reporte_autorizaciones to anon, authenticated;
 
--- Lista de supervisores activos para el registro (solo id y nombre).
-create or replace function public.supervisores() returns table(id uuid, nombre text)
+-- Lista de supervisores para el registro (lista fija de Ibagué).
+drop function if exists public.supervisores();
+create or replace function public.supervisores() returns table(nombre text)
 language sql stable security definer set search_path = public as
-$$ select id, nombre from usuarios where rol = 'supervisor' and estado = 'activo' order by nombre $$;
+$$ select nombre from supervisores_ibague where activo order by nombre $$;
 revoke all on function public.supervisores from public, anon;
 grant execute on function public.supervisores to anon, authenticated;
 

@@ -7,7 +7,7 @@ const db = {
   usuarios: [
     { id: 'a1', cedula: '1110000001', nombre: 'Yojan Corsy', rol: 'admin', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
     { id: 's1', cedula: '1110000004', nombre: 'William Reina', rol: 'supervisor', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
-    { id: 't1', cedula: '1110000002', nombre: 'Juan Andrés Salcedo', celular: '3001112255', rol: 'tecnico', estado: 'activo', supervisor_id: 's1', creado_en: new Date(ahora - 9e7).toISOString() },
+    { id: 't1', cedula: '1110000002', nombre: 'Juan Andrés Salcedo', celular: '3001112255', rol: 'tecnico', estado: 'activo', supervisor_nombre: 'William Reina', creado_en: new Date(ahora - 9e7).toISOString() },
     { id: 'p1', cedula: '1110000006', nombre: 'Pedro Pendiente', celular: '300', rol: 'backoffice', estado: 'pendiente', creado_en: new Date(ahora - 6e5).toISOString() },
   ],
   solicitudes: [
@@ -42,7 +42,7 @@ export function createClient() {
     from: consulta,
     rpc: async (fn, args) => {
       window.__llamadas.push(['rpc', fn, args]);
-      if (fn === 'supervisores') return { data: [{ id: 's1', nombre: 'William Reina' }], error: null };
+      if (fn === 'supervisores') return { data: ['Alexander Pedraza', 'Darwin Suárez', 'Edwar Lozano', 'Juan Pablo Forero', 'Oscar Pedrozo', 'William Reina'].map(nombre => ({ nombre })), error: null };
       if (fn === 'tomar') return { data: { ok: true }, error: null };
       if (fn === 'responder') { db.solicitudes.find(s => s.id === args.p_id).estado = args.p_autorizar ? 'autorizada' : 'rechazada'; return { data: { ok: true }, error: null }; }
       return { data: null, error: null };

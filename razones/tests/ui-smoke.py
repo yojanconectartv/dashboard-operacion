@@ -28,7 +28,13 @@ async def main():
                 if rol == 'none':
                     assert 'Entrar' in txt, txt
                     await pg.click('#crear'); await pg.wait_for_timeout(400)
-                    assert 'William Reina' in await pg.inner_html('body'); await pg.screenshot(path=f'{OUT}/none-2.png')
+                    assert await pg.locator('[name=supervisor] option').count() == 7, 'no salen los 6 supervisores'
+                    await pg.select_option('[name=supervisor]', 'Oscar Pedrozo')
+                    await pg.fill('[name=nombre]', 'Tecnico Nuevo'); await pg.fill('[name=cedula]', '1234567'); await pg.fill('[name=celular]', '3001234567'); await pg.fill('[name=clave]', 'xxxxxx')
+                    await pg.click('.btn.pri'); await pg.wait_for_timeout(400)
+                    reg = [c for c in await pg.evaluate('window.__llamadas') if c[1] == 'registrar']
+                    assert reg and reg[0][2]['p_supervisor_nombre'] == 'Oscar Pedrozo', reg
+                    await pg.screenshot(path=f'{OUT}/none-2.png')
                 if rol == 'tecnico':
                     assert 'Orden 9468065' in txt and 'William Reina' in txt, txt
                     await pg.click('#nueva'); await pg.wait_for_timeout(300)

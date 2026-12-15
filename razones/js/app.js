@@ -58,7 +58,7 @@ async function pantallaRegistro() {
         <option value="tecnico">Técnico</option><option value="supervisor">Supervisor</option>
         <option value="interventor">Interventor</option><option value="backoffice">Back office</option></select></label>
       <label id="lsup">Supervisor a cargo<select name="supervisor"><option value="">Escoge…</option>
-        ${sups.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('')}</select></label>
+        ${sups.map(x => `<option value="${esc(x.nombre)}">${esc(x.nombre)}</option>`).join('')}</select></label>
       ${conSesion ? '' : `<label>Contraseña <span class="nota">(mínimo 6)</span><input name="clave" type="password" minlength="6" autocomplete="new-password" required></label>`}
       <button class="btn pri">Enviar registro</button>
       <p class="err" id="e"></p>

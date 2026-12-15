@@ -29,7 +29,7 @@ async function registros() {
       <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
   encargado.conectarPestanas(app);
   const { data, error } = await sb.from('usuarios')
-    .select('id,cedula,nombre,celular,rol,estado,supervisor_id,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
+    .select('id,cedula,nombre,celular,rol,estado,supervisor_id,supervisor_nombre,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
   if (error) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(error))}</div>`; return; }
   const nombre = id => data.find(u => u.id === id)?.nombre;
   const pend = data.filter(u => u.estado === 'pendiente');
@@ -43,7 +43,7 @@ async function registros() {
     <div class="tarjeta" data-id="${u.id}">
       <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}</span></div>
       <div class="meta">${[`C.C. ${esc(u.cedula)}`, esc(u.celular ?? ''), hace(u.creado_en)].filter(Boolean).join(' · ')}</div>
-      ${u.supervisor_id ? `<div class="meta">Supervisor: ${esc(nombre(u.supervisor_id) ?? '—')}</div>` : ''}
+      ${u.supervisor_nombre || u.supervisor_id ? `<div class="meta">Supervisor: ${esc(u.supervisor_nombre ?? nombre(u.supervisor_id) ?? '—')}</div>` : ''}
       <label>Rol<select data-rol>${ROLES.map(([v, t]) => `<option value="${v}" ${v === u.rol ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="fila2">${u.estado === 'activo'
         ? '<button class="btn sec" data-acc="inactivo">Desactivar</button><button class="btn ok" data-acc="activo">Guardar rol</button>'

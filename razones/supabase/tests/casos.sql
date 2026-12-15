@@ -33,9 +33,16 @@ commit;
 \echo OK registro_no_puede_ser_admin_ni_otra_cedula
 
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
-select registrar('1110000002','Juan Andrés Salcedo','3001112255','tecnico','00000000-0000-0000-0000-0000000000b1'); commit;
+select registrar('1110000002','Juan Andrés Salcedo','3001112255','tecnico', null, 'William Reina');
+do $$ begin assert (select supervisor_nombre from usuarios where id = auth.uid()) = 'William Reina', 'no guardó supervisor'; end $$; commit;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
-select registrar('1110000003','Roselver Acosta','3001112266','tecnico','00000000-0000-0000-0000-0000000000b1'); commit;
+do $$ begin
+  begin perform registrar('1110000003','Roselver Acosta','3001112266','tecnico', null, 'Supervisor Inventado'); raise exception 'FALLO supervisor inventado';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin perform registrar('1110000003','Roselver Acosta','3001112266','tecnico', null, null); raise exception 'FALLO técnico sin supervisor';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+select registrar('1110000003','Roselver Acosta','3001112266','tecnico', null, 'Darwin Suárez'); commit;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000d1',true); set local role authenticated;
 select registrar('1110000006','Pedro Pendiente','300','backoffice',null); commit;
 
@@ -211,12 +218,11 @@ do $$ begin
 end $$; rollback;
 \echo OK reporte_token_invalido_falla
 
--- supervisores_sin_cedula
+-- supervisores_sin_cedula (lista fija de Ibagué, sin depender de quién se ha registrado)
 begin; set local role anon;
-do $$ declare r record; begin
-  select * into r from supervisores() limit 1;
-  assert r.nombre = 'William Reina', 'no lista supervisores';
-  assert (select count(*) from supervisores()) = 1, 'lista algo que no es supervisor activo';
+do $$ begin
+  assert (select count(*) from supervisores()) = 6, 'no son los 6 supervisores';
+  assert exists (select 1 from supervisores() where nombre = 'Oscar Pedrozo'), 'falta Oscar';
 end $$; rollback;
 \echo OK supervisores_sin_cedula
 

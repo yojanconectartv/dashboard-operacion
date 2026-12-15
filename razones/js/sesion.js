@@ -23,7 +23,7 @@ export async function registrarse({ cedula, nombre, celular, rol, supervisor, cl
   }
   const { error } = await sb.rpc('registrar', {
     p_cedula: ced, p_nombre: nombre.trim(), p_celular: String(celular).replace(/\D/g, ''),
-    p_rol: rol, p_supervisor: rol === 'tecnico' ? supervisor : null,
+    p_rol: rol, p_supervisor_nombre: rol === 'tecnico' ? supervisor : null,
   });
   if (error) throw error;
 }
