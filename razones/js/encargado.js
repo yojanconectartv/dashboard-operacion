@@ -131,6 +131,7 @@ async function responder(autorizar) {
   if (error) { e.textContent = mensajeError(error); document.querySelectorAll('[data-resp]').forEach(b => { b.disabled = false; }); return; }
   const f = filas.find(x => x.id === abierta.id);
   aviso = r.ok ? `${autorizar ? 'Autorizaste' : 'Rechazaste'} la orden ${f?.orden}.` : `Ya la respondió ${r.respondido_por_nombre}.`;
+  idsAntes = idsAntes.filter(id => id !== abierta.id);
   abierta = null;
   await cargarCola(); pintarCola();
 }

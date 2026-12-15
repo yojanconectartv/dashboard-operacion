@@ -1,0 +1,67 @@
+# Prueba de pantallas con Supabase falso: abre cada rol, recorre lo principal y falla si hay errores de consola.
+import asyncio, subprocess, sys, os, time
+from playwright.async_api import async_playwright
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAKE = open(os.path.join(RAIZ, 'tests', 'fake-supabase.js')).read()
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/razones-ui'
+os.makedirs(OUT, exist_ok=True)
+
+async def main():
+    srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8765', '-d', RAIZ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    fallas = []
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch()
+            for rol in ['none', 'tecnico', 'supervisor', 'admin']:
+                ctx = await b.new_context(viewport={'width': 390, 'height': 844})
+                pg = await ctx.new_page()
+                errores = []
+                pg.on('pageerror', lambda e: errores.append(str(e)))
+                pg.on('console', lambda m: errores.append(m.text) if m.type == 'error' and 'fonts' not in m.text else None)
+                await pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(body=FAKE, content_type='application/javascript'))
+                await pg.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
+                await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol}')")
+                await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
+                await pg.screenshot(path=f'{OUT}/{rol}-1.png')
+                txt = await pg.inner_text('body')
+                if rol == 'none':
+                    assert 'Entrar' in txt, txt
+                    await pg.click('#crear'); await pg.wait_for_timeout(400)
+                    assert 'William Reina' in await pg.inner_html('body'); await pg.screenshot(path=f'{OUT}/none-2.png')
+                if rol == 'tecnico':
+                    assert 'Orden 9468065' in txt and 'William Reina' in txt, txt
+                    await pg.click('#nueva'); await pg.wait_for_timeout(300)
+                    assert await pg.is_disabled('#enviar')
+                    await pg.click('#razon'); await pg.wait_for_timeout(300)
+                    n = await pg.locator('button[data-ofs]').count(); assert n == 25, n
+                    await pg.screenshot(path=f'{OUT}/tecnico-razon.png')
+                    await pg.click('button[data-ofs="CLIENTE NO ATIENDE"]'); await pg.wait_for_timeout(300)
+                    assert 'Cliente no atiende' in await pg.inner_text('body')
+                    await pg.screenshot(path=f'{OUT}/tecnico-nueva.png')
+                if rol in ('supervisor', 'admin'):
+                    assert 'Orden 9509421' in txt and 'Por autorizar (1)' in txt, txt
+                    await pg.click('[data-abrir="1"]'); await pg.wait_for_timeout(500)
+                    await pg.screenshot(path=f'{OUT}/{rol}-detalle.png')
+                    await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(200)
+                    assert 'Escribe por qué' in await pg.inner_text('body')
+                    await pg.click('[data-resp="si"]'); await pg.wait_for_timeout(500)
+                    assert 'Autorizaste la orden 9509421' in await pg.inner_text('body')
+                    await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(500)
+                    await pg.screenshot(path=f'{OUT}/{rol}-hist.png')
+                    assert 'Autorizó' in await pg.inner_text('body')
+                    await pg.click('[data-f="sin"]'); await pg.wait_for_timeout(400)
+                    assert 'todavía no tiene datos' in await pg.inner_text('body')
+                if rol == 'admin':
+                    await pg.click('[data-tab="reg"]'); await pg.wait_for_timeout(500)
+                    t = await pg.inner_text('body'); assert 'Pedro Pendiente' in t and 'Pendientes (1)' in t, t
+                    await pg.screenshot(path=f'{OUT}/admin-reg.png')
+                if errores: fallas.append(f'{rol}: {errores}')
+                print('OK', rol)
+                await ctx.close()
+            await b.close()
+    finally:
+        srv.terminate()
+    if fallas: print('\n'.join(fallas)); sys.exit(1)
+    print('PANTALLAS OK')
+asyncio.run(main())

@@ -219,3 +219,30 @@ do $$ declare r record; begin
   assert (select count(*) from supervisores()) = 1, 'lista algo que no es supervisor activo';
 end $$; rollback;
 \echo OK supervisores_sin_cedula
+
+-- admin_cambia_clave / no_admin_no_cambia_clave
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+select cambiar_clave('00000000-0000-0000-0000-0000000000f1','nueva123');
+do $$ begin
+  begin perform cambiar_clave('00000000-0000-0000-0000-0000000000f1','123'); raise exception 'FALLO clave corta';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; commit;
+do $$ begin
+  assert (select encrypted_password = extensions.crypt('nueva123', encrypted_password) from auth.users
+          where id='00000000-0000-0000-0000-0000000000f1'), 'no guardó la clave';
+end $$;
+\echo OK admin_cambia_clave
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform cambiar_clave('00000000-0000-0000-0000-0000000000f1','otra1234'); raise exception 'FALLO no admin cambió clave';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK no_admin_no_cambia_clave
+
+-- admin_lista_registros (ve pendientes con cédula)
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+do $$ begin
+  assert (select count(*) from usuarios where estado='pendiente') = 1, 'admin no ve pendientes';
+  assert (select cedula from usuarios where id='00000000-0000-0000-0000-0000000000d1') = '1110000006';
+end $$; rollback;
+\echo OK admin_lista_registros

@@ -1,0 +1,52 @@
+// Cliente Supabase falso para la prueba de pantallas (sin red).
+const rol = localStorage.getItem('fake_rol') || 'none';
+const ids = { tecnico: 't1', supervisor: 's1', admin: 'a1' };
+const uid = ids[rol];
+const ahora = Date.now();
+const db = {
+  usuarios: [
+    { id: 'a1', cedula: '1110000001', nombre: 'Yojan Corsy', rol: 'admin', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
+    { id: 's1', cedula: '1110000004', nombre: 'William Reina', rol: 'supervisor', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
+    { id: 't1', cedula: '1110000002', nombre: 'Juan Andrés Salcedo', celular: '3001112255', rol: 'tecnico', estado: 'activo', supervisor_id: 's1', creado_en: new Date(ahora - 9e7).toISOString() },
+    { id: 'p1', cedula: '1110000006', nombre: 'Pedro Pendiente', celular: '300', rol: 'backoffice', estado: 'pendiente', creado_en: new Date(ahora - 6e5).toISOString() },
+  ],
+  solicitudes: [
+    { id: 1, tecnico_id: 't1', cuenta: '57699323', orden: '9509421', motivo: 'PROBLEMAS RED EXTERNA / ODN / HFC', detalle: 'Caja NAP sin puertos', foto_path: 't1/a.jpg', soporte_path: 't1/b.jpg', soporte_tipo: 'imagen', estado: 'pendiente', creado_en: new Date(ahora - 24e4).toISOString() },
+    { id: 2, tecnico_id: 't1', cuenta: '61408236', orden: '9468065', motivo: 'CLIENTE NO ATIENDE', estado: 'autorizada', respondido_por: 's1', respondido_en: new Date(ahora - 6e4).toISOString(), foto_path: 't1/c.jpg', soporte_path: 't1/d.m4a', soporte_tipo: 'audio', creado_en: new Date(ahora - 6e5).toISOString() },
+  ],
+};
+db.personas = db.usuarios.filter(u => u.estado === 'activo').map(({ id, nombre, rol }) => ({ id, nombre, rol }));
+window.__llamadas = [];
+function consulta(tabla) {
+  let filas = [...(db[tabla] ?? [])]; let uno = false; let err = null;
+  if (!db[tabla]) err = { message: 'relation does not exist' };
+  const q = {
+    select() { return q; }, order() { return q; }, limit() { return q; },
+    eq(c, v) { filas = filas.filter(f => f[c] === v); return q; },
+    neq(c, v) { filas = filas.filter(f => f[c] !== v); return q; },
+    gte(c, v) { filas = filas.filter(f => f[c] >= v); return q; },
+    in(c, vs) { filas = filas.filter(f => vs.includes(f[c])); return q; },
+    maybeSingle() { uno = true; return q; },
+    insert(fila) { window.__llamadas.push(['insert', tabla, fila]); return Promise.resolve({ error: null }); },
+    then(ok) { return Promise.resolve(err ? { data: null, error: err } : { data: uno ? filas[0] ?? null : filas, error: null }).then(ok); },
+  };
+  return q;
+}
+export function createClient() {
+  return {
+    auth: {
+      getSession: async () => ({ data: { session: uid ? { user: { id: uid, email: '1110000002@razones.local' } } : null } }),
+      signInWithPassword: async () => ({ error: { message: 'Invalid login credentials' } }),
+      signUp: async () => ({ error: null }), signOut: async () => { localStorage.removeItem('fake_rol'); },
+    },
+    from: consulta,
+    rpc: async (fn, args) => {
+      window.__llamadas.push(['rpc', fn, args]);
+      if (fn === 'supervisores') return { data: [{ id: 's1', nombre: 'William Reina' }], error: null };
+      if (fn === 'tomar') return { data: { ok: true }, error: null };
+      if (fn === 'responder') { db.solicitudes.find(s => s.id === args.p_id).estado = args.p_autorizar ? 'autorizada' : 'rechazada'; return { data: { ok: true }, error: null }; }
+      return { data: null, error: null };
+    },
+    storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: 'logo-conectar.png' } }) }) },
+  };
+}

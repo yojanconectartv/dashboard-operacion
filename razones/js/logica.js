@@ -25,6 +25,7 @@ export function validarSolicitud({ cuenta, orden, motivo, foto, soporte }) {
 }
 
 export function hace(fechaISO, ahora = new Date()) {
+  if (!fechaISO) return '';
   const min = Math.floor((ahora - new Date(fechaISO)) / 60000);
   if (min < 1) return 'ahora';
   if (min < 60) return `hace ${min} min`;

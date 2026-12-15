@@ -38,3 +38,4 @@ test('hace', () => {
   assert.equal(hace('2026-12-15T10:00:00-05:00', ahora), 'hace 2 h');
   assert.equal(hace('2026-12-14T10:00:00-05:00', ahora), 'ayer');
 });
+test('hace sin fecha devuelve vacío', () => assert.equal(hace(null), ''));
