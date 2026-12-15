@@ -246,3 +246,18 @@ do $$ begin
   assert (select cedula from usuarios where id='00000000-0000-0000-0000-0000000000d1') = '1110000006';
 end $$; rollback;
 \echo OK admin_lista_registros
+
+-- guardar_cruce (token, reemplaza el día, solo encargados leen)
+begin; set local role anon;
+do $$ begin
+  begin perform guardar_cruce('malo', '2026-12-12', '[]'::json); raise exception 'FALLO token malo';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+select guardar_cruce('tok-prueba', '2026-12-12', '[{"orden":"483969765","fecha":"2026-12-12","tecnico":"EDWIN VELOZA","motivo_ofs":"PERMISOS DE ADMINISTRACION","motivo_app":null,"tipo":"sin_autorizacion"}]'::json);
+select guardar_cruce('tok-prueba', '2026-12-12', '[{"orden":"483969765","fecha":"2026-12-12","tecnico":"EDWIN VELOZA","motivo_ofs":"PERMISOS DE ADMINISTRACION","motivo_app":null,"tipo":"sin_autorizacion"},{"orden":"9500000","fecha":"2026-12-12","tecnico":"X","motivo_ofs":"CLIENTE NO ATIENDE","motivo_app":"CLIENTE NO ATIENDE","tipo":"rechazada"}]'::json);
+commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin assert (select count(*) from sin_autorizacion where fecha='2026-12-12') = 2, 'no reemplazó el día'; end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+do $$ begin assert (select count(*) from sin_autorizacion) = 0, 'técnico ve el cruce'; end $$; rollback;
+\echo OK guardar_cruce
