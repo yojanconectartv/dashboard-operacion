@@ -1,0 +1,232 @@
+-- Autorización de razones No Done · esquema para Supabase.
+-- Se puede correr varias veces (idempotente). Toda regla de confianza vive aquí.
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.config(clave text primary key, valor text not null);
+alter table public.config enable row level security;
+
+create table if not exists public.razones(
+  ofs text primary key,
+  texto text not null,
+  activa boolean not null default true
+);
+alter table public.razones enable row level security;
+
+create table if not exists public.usuarios(
+  id uuid primary key references auth.users(id) on delete cascade,
+  cedula text not null unique check (cedula ~ '^\d{5,12}$'),
+  nombre text not null check (length(trim(nombre)) > 2),
+  celular text,
+  rol text not null check (rol in ('tecnico','supervisor','interventor','backoffice','admin')),
+  supervisor_id uuid references public.usuarios(id),
+  estado text not null default 'pendiente' check (estado in ('pendiente','activo','rechazado','inactivo')),
+  creado_en timestamptz not null default now(),
+  aprobado_por uuid references public.usuarios(id),
+  aprobado_en timestamptz
+);
+alter table public.usuarios enable row level security;
+
+create table if not exists public.solicitudes(
+  id bigserial primary key,
+  tecnico_id uuid not null default auth.uid() references public.usuarios(id),
+  cuenta text not null check (cuenta ~ '^\d{4,12}$'),
+  orden text not null check (orden ~ '^\d{5,12}$'),
+  motivo text not null references public.razones(ofs),
+  detalle text check (length(detalle) <= 500),
+  foto_path text not null,
+  soporte_path text not null,
+  soporte_tipo text not null check (soporte_tipo in ('imagen','audio')),
+  estado text not null default 'pendiente' check (estado in ('pendiente','autorizada','rechazada')),
+  revisando_por uuid references public.usuarios(id),
+  revisando_desde timestamptz,
+  respondido_por uuid references public.usuarios(id),
+  respondido_en timestamptz,
+  comentario text,
+  creado_en timestamptz not null default now()
+);
+create unique index if not exists solicitudes_orden_viva on public.solicitudes(orden) where estado <> 'rechazada';
+create index if not exists solicitudes_estado on public.solicitudes(estado, creado_en);
+alter table public.solicitudes enable row level security;
+
+-- Ayudantes de rol (security definer para poder leer usuarios sin RLS)
+create or replace function public.mi_rol() returns text language sql stable security definer set search_path = public as
+$$ select rol from usuarios where id = auth.uid() and estado = 'activo' $$;
+create or replace function public.es_encargado() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(mi_rol() in ('supervisor','interventor','backoffice','admin'), false) $$;
+create or replace function public.es_admin() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(mi_rol() = 'admin', false) $$;
+create or replace function public.es_tecnico() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(mi_rol() = 'tecnico', false) $$;
+create or replace function public.nombre_de(p uuid) returns text language sql stable security definer set search_path = public as
+$$ select nombre from usuarios where id = p $$;
+
+-- Políticas
+drop policy if exists razones_leer on public.razones;
+create policy razones_leer on public.razones for select using (true);
+
+drop policy if exists usuarios_leer on public.usuarios;
+create policy usuarios_leer on public.usuarios for select using (id = auth.uid() or es_admin());
+
+drop policy if exists solicitudes_leer on public.solicitudes;
+create policy solicitudes_leer on public.solicitudes for select
+  using (tecnico_id = auth.uid() or es_encargado());
+drop policy if exists solicitudes_crear on public.solicitudes;
+create policy solicitudes_crear on public.solicitudes for insert with check (
+  es_tecnico()
+  and tecnico_id = auth.uid()
+  and estado = 'pendiente'
+  and revisando_por is null and revisando_desde is null
+  and respondido_por is null and respondido_en is null and comentario is null
+  and exists (select 1 from razones r where r.ofs = motivo and r.activa)
+  and foto_path like auth.uid()::text || '/%'
+  and soporte_path like auth.uid()::text || '/%'
+);
+
+-- Personas: nombre y rol de usuarios activos, sin cédula ni celular, solo para usuarios activos.
+create or replace view public.personas as
+  select id, nombre, rol from public.usuarios
+  where estado = 'activo' and public.mi_rol() is not null;
+
+revoke all on public.usuarios, public.solicitudes, public.razones, public.config, public.personas from anon, authenticated;
+grant select on public.razones to anon, authenticated;
+grant select on public.usuarios to authenticated;
+grant select, insert on public.solicitudes to authenticated;
+grant select on public.personas to authenticated;
+grant usage on sequence public.solicitudes_id_seq to authenticated;
+
+-- Registro: el propio usuario crea su ficha, siempre pendiente y nunca admin.
+create or replace function public.registrar(p_cedula text, p_nombre text, p_celular text, p_rol text, p_supervisor uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Debes iniciar sesión'; end if;
+  if p_rol not in ('tecnico','supervisor','interventor','backoffice') then raise exception 'Rol inválido'; end if;
+  if (select email from auth.users where id = auth.uid()) <> p_cedula || '@razones.local' then
+    raise exception 'La cédula no corresponde a la cuenta';
+  end if;
+  insert into usuarios(id, cedula, nombre, celular, rol, supervisor_id)
+  values (auth.uid(), p_cedula, trim(p_nombre), p_celular, p_rol, case when p_rol = 'tecnico' then p_supervisor end);
+end $$;
+
+-- Tomar: marca "La revisa X". Se libera sola a los 5 minutos.
+create or replace function public.tomar(p_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare v solicitudes;
+begin
+  if not es_encargado() then raise exception 'No autorizado'; end if;
+  update solicitudes set revisando_por = auth.uid(), revisando_desde = now()
+   where id = p_id and estado = 'pendiente'
+     and (revisando_por is null or revisando_por = auth.uid() or revisando_desde < now() - interval '5 minutes')
+  returning * into v;
+  if found then return json_build_object('ok', true); end if;
+  select * into v from solicitudes where id = p_id;
+  return json_build_object('ok', false, 'estado', v.estado,
+    'revisando_por_nombre', nombre_de(v.revisando_por), 'respondido_por_nombre', nombre_de(v.respondido_por));
+end $$;
+
+-- Responder: la primera respuesta vale; quién respondió lo pone la base.
+create or replace function public.responder(p_id bigint, p_autorizar boolean, p_comentario text) returns json
+language plpgsql security definer set search_path = public as $$
+declare v solicitudes;
+begin
+  if not es_encargado() then raise exception 'No autorizado'; end if;
+  if not p_autorizar and coalesce(trim(p_comentario), '') = '' then
+    raise exception 'El comentario es obligatorio para rechazar';
+  end if;
+  update solicitudes set
+     estado = case when p_autorizar then 'autorizada' else 'rechazada' end,
+     respondido_por = auth.uid(), respondido_en = now(),
+     comentario = nullif(trim(p_comentario), ''),
+     revisando_por = null, revisando_desde = null
+   where id = p_id and estado = 'pendiente'
+  returning * into v;
+  if found then return json_build_object('ok', true); end if;
+  select * into v from solicitudes where id = p_id;
+  return json_build_object('ok', false, 'estado', v.estado, 'respondido_por_nombre', nombre_de(v.respondido_por));
+end $$;
+
+-- Administración (solo Yojan)
+create or replace function public.aprobar_registro(p_usuario uuid, p_estado text, p_rol text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not es_admin() then raise exception 'Solo el administrador'; end if;
+  if p_estado not in ('activo','rechazado','inactivo') then raise exception 'Estado inválido'; end if;
+  if p_rol not in ('tecnico','supervisor','interventor','backoffice') then raise exception 'Rol inválido'; end if;
+  if p_usuario = auth.uid() then raise exception 'No puedes cambiar tu propia cuenta'; end if;
+  update usuarios set estado = p_estado, rol = p_rol, aprobado_por = auth.uid(), aprobado_en = now() where id = p_usuario;
+  if not found then raise exception 'Usuario no existe'; end if;
+end $$;
+
+create or replace function public.cambiar_clave(p_usuario uuid, p_clave text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not es_admin() then raise exception 'Solo el administrador'; end if;
+  if length(coalesce(p_clave, '')) < 6 then raise exception 'La contraseña debe tener al menos 6 caracteres'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_clave, extensions.gen_salt('bf')) where id = p_usuario;
+  if not found then raise exception 'Usuario no existe'; end if;
+end $$;
+
+-- Reporte para el cruce diario con OFS (sin cédulas). Protegido con token.
+create or replace function public.reporte_autorizaciones(p_token text, p_desde date, p_hasta date)
+returns table(orden text, motivo text, estado text, respondido_por_nombre text, respondido_en timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select valor from config where clave = 'reporte_token') then
+    raise exception 'Token inválido';
+  end if;
+  return query
+    select s.orden, s.motivo, s.estado, nombre_de(s.respondido_por), s.respondido_en
+      from solicitudes s
+     where (s.creado_en at time zone 'America/Bogota')::date between p_desde and p_hasta
+     order by s.creado_en;
+end $$;
+
+revoke all on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
+  public.cambiar_clave, public.reporte_autorizaciones, public.mi_rol, public.es_encargado, public.es_admin,
+  public.es_tecnico, public.nombre_de from public;
+grant execute on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
+  public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de
+  to authenticated;
+grant execute on function public.reporte_autorizaciones to anon, authenticated;
+
+-- Archivos: carpeta privada "soportes", cada técnico sube en su carpeta.
+insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
+values ('soportes', 'soportes', false, 2097152,
+        array['image/jpeg','audio/mpeg','audio/mp4','audio/x-m4a','audio/aac','audio/ogg','audio/webm','audio/amr','audio/3gpp','audio/wav'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists soportes_subir on storage.objects;
+create policy soportes_subir on storage.objects for insert to authenticated with check (
+  bucket_id = 'soportes' and (storage.foldername(name))[1] = auth.uid()::text and public.es_tecnico());
+drop policy if exists soportes_ver on storage.objects;
+create policy soportes_ver on storage.objects for select to authenticated using (
+  bucket_id = 'soportes' and ((storage.foldername(name))[1] = auth.uid()::text or public.es_encargado()));
+
+-- Razones habilitadas (texto exacto de OFS)
+insert into public.razones(ofs, texto) values
+ ('CAMARA/SOLDADA O INUNDADA','Cámara/soldada o inundada'),
+ ('CLIENTE NO ATIENDE','Cliente no atiende'),
+ ('CLIENTE RECIBE PERO NO PUEDE ATENDER','Cliente recibe pero no puede atender'),
+ ('DIRECCION Y/O DATOS ERRADOS','Dirección y/o datos errados'),
+ ('DUCTOS INFRAESTRUCTURA PREDIO NO APTA','Ductos infraestructura predio no apta'),
+ ('EQUIPOS CLIENTE NO APTOS/NO DISPONIBLES','Equipos cliente no aptos/no disponibles'),
+ ('FACTORES CLIMÁTICOS / SEGURIDAD','Factores climáticos / seguridad'),
+ ('FALTA DE MATERIALES','Falta de materiales'),
+ ('FTTH CTO fisica diferente OT','FTTH CTO física diferente a la OT'),
+ ('FTTH CTO no se encuentra','FTTH CTO no se encuentra'),
+ ('FTTH Hilos Cruzados','FTTH hilos cruzados'),
+ ('FTTH Potencia optica atenuda','FTTH potencia óptica atenuada'),
+ ('FTTH Sin Potencia Óptica','FTTH sin potencia óptica'),
+ ('FUERA ZONA/ SIN COBERTURA RED','Fuera zona/ sin cobertura red'),
+ ('HFC Problema Niveles de Señal RF','HFC problema niveles de señal RF'),
+ ('INSTALACION REQUIERE ANDAMIOS/ARNES','Instalación requiere andamios/arnés'),
+ ('LLUVIA/ FACTORES CLIMATICOS','Lluvia/ factores climáticos'),
+ ('MAL AGENDADO/MAL PROGRAMADO','Mal agendado/mal programado'),
+ ('PERMISOS DE ADMINISTRACION','Permisos de administración'),
+ ('PROBLEMAS RED EXTERNA / ODN / HFC','Problemas red externa / ODN / HFC'),
+ ('PROBLEMAS SISTEMAS DE INFORMACIÓN','Problemas sistemas de información'),
+ ('Puerto dañado/copado/no disponible','Puerto dañado/copado/no disponible'),
+ ('REPLANTEAMIENTO VT','Replanteamiento VT'),
+ ('UNIDAD POSIBLE FRAUDE','Unidad posible fraude'),
+ ('VENTA DEVUELTA AL ASESOR','Venta devuelta al asesor')
+on conflict (ofs) do update set texto = excluded.texto, activa = true;

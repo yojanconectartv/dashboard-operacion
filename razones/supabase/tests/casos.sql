@@ -1,0 +1,212 @@
+-- Casos de prueba de reglas y funciones. Cada caso imprime "OK <nombre>" si pasa.
+-- Usuarios de prueba (ids fijos):
+--   a1 admin (Yojan), t1 y t2 técnicos, s1 supervisor, i1 interventor, p1 pendiente
+insert into auth.users(id, email) values
+ ('00000000-0000-0000-0000-0000000000a1','1110000001@razones.local'),
+ ('00000000-0000-0000-0000-0000000000f1','1110000002@razones.local'),
+ ('00000000-0000-0000-0000-0000000000f2','1110000003@razones.local'),
+ ('00000000-0000-0000-0000-0000000000b1','1110000004@razones.local'),
+ ('00000000-0000-0000-0000-0000000000c1','1110000005@razones.local'),
+ ('00000000-0000-0000-0000-0000000000d1','1110000006@razones.local');
+insert into public.usuarios(id, cedula, nombre, rol, estado)
+ values ('00000000-0000-0000-0000-0000000000a1','1110000001','Yojan Corsy','admin','activo');
+insert into public.config(clave, valor) values ('reporte_token','tok-prueba')
+ on conflict (clave) do update set valor = excluded.valor;
+
+-- registro_queda_pendiente
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+select registrar('1110000004','William Reina','3001112233','supervisor',null);
+do $$ begin assert (select estado from usuarios where id = auth.uid()) = 'pendiente', 'no quedó pendiente'; end $$;
+commit;
+\echo OK registro_queda_pendiente
+
+-- registro_no_puede_ser_admin_ni_otra_cedula
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ begin
+  begin perform registrar('1110000005','X','300','admin',null); raise exception 'FALLO admin';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin perform registrar('9999999999','X','300','interventor',null); raise exception 'FALLO cedula ajena';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+select registrar('1110000005','Ana Gómez','3001112244','interventor',null);
+commit;
+\echo OK registro_no_puede_ser_admin_ni_otra_cedula
+
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+select registrar('1110000002','Juan Andrés Salcedo','3001112255','tecnico','00000000-0000-0000-0000-0000000000b1'); commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+select registrar('1110000003','Roselver Acosta','3001112266','tecnico','00000000-0000-0000-0000-0000000000b1'); commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000d1',true); set local role authenticated;
+select registrar('1110000006','Pedro Pendiente','300','backoffice',null); commit;
+
+-- solo_admin_aprueba
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform aprobar_registro('00000000-0000-0000-0000-0000000000b1','activo','supervisor'); raise exception 'FALLO no admin aprobó';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+select aprobar_registro(u, 'activo', r) from (values
+ ('00000000-0000-0000-0000-0000000000b1'::uuid,'supervisor'),('00000000-0000-0000-0000-0000000000c1'::uuid,'interventor'),
+ ('00000000-0000-0000-0000-0000000000f1'::uuid,'tecnico'),('00000000-0000-0000-0000-0000000000f2'::uuid,'tecnico')) v(u,r);
+do $$ begin
+  assert (select aprobado_por from usuarios where id='00000000-0000-0000-0000-0000000000b1') = auth.uid(), 'no guardó quién aprobó';
+  begin perform aprobar_registro('00000000-0000-0000-0000-0000000000b1','activo','admin'); raise exception 'FALLO creó admin';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+commit;
+\echo OK solo_admin_aprueba
+
+-- pendiente_no_ve_cola (y no puede enviar)
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+insert into solicitudes(cuenta, orden, motivo, detalle, foto_path, soporte_path, soporte_tipo)
+values ('61408236','9468065','CLIENTE NO ATIENDE','La titular no abre','00000000-0000-0000-0000-0000000000f1/9468065-fachada.jpg','00000000-0000-0000-0000-0000000000f1/9468065-soporte.jpg','imagen');
+commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000d1',true); set local role authenticated;
+do $$ begin
+  assert (select count(*) from solicitudes) = 0, 'un pendiente ve solicitudes';
+  assert (select count(*) from personas) = 0, 'un pendiente ve personas';
+end $$;
+do $$ begin
+  insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo, tecnico_id)
+  values ('1234','5555555','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000d1/a.jpg','00000000-0000-0000-0000-0000000000d1/b.jpg','imagen','00000000-0000-0000-0000-0000000000d1');
+  raise exception 'FALLO pendiente envió';
+exception when others then if sqlerrm like 'FALLO%' then raise; end if; end $$;
+rollback;
+\echo OK pendiente_no_ve_cola
+
+-- tecnico_ve_solo_lo_suyo
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+do $$ begin assert (select count(*) from solicitudes) = 0, 'técnico ve solicitudes ajenas'; end $$; rollback;
+\echo OK tecnico_ve_solo_lo_suyo
+
+-- tecnico_no_puede_autorizar
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+do $$ begin
+  begin update solicitudes set estado='autorizada', respondido_por=auth.uid(); raise exception 'FALLO update permitido';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin perform responder((select id from solicitudes limit 1), true, null); raise exception 'FALLO técnico respondió';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo, estado, respondido_por)
+    values ('1234','7777777','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/a.jpg','00000000-0000-0000-0000-0000000000f1/b.jpg','imagen','autorizada',auth.uid());
+    raise exception 'FALLO insert autorizado';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK tecnico_no_puede_autorizar
+
+-- motivo_fuera_de_lista_falla, sin soportes falla, carpeta ajena falla
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+do $$ begin
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('1234','8888888','INVENTADA','00000000-0000-0000-0000-0000000000f1/a.jpg','00000000-0000-0000-0000-0000000000f1/b.jpg','imagen');
+    raise exception 'FALLO motivo inventado';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('1234','8888888','GESTIÓN TERCEROS','00000000-0000-0000-0000-0000000000f1/a.jpg','00000000-0000-0000-0000-0000000000f1/b.jpg','imagen');
+    raise exception 'FALLO motivo quitado por Yojan';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('1234','8888888','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/a.jpg',null,'imagen');
+    raise exception 'FALLO sin soporte';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('1234','8888888','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f2/a.jpg','00000000-0000-0000-0000-0000000000f2/b.jpg','imagen');
+    raise exception 'FALLO carpeta ajena';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK motivo_fuera_de_lista_falla
+
+-- orden_duplicada
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+do $$ begin
+  insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('61408236','9468065','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f2/a.jpg','00000000-0000-0000-0000-0000000000f2/b.jpg','imagen');
+  raise exception 'FALLO orden repetida';
+exception when others then if sqlerrm like 'FALLO%' then raise; end if; end $$; rollback;
+\echo OK orden_duplicada
+
+-- tomar_y_expira_5_min
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ declare r json; begin
+  r := tomar((select id from solicitudes where orden='9468065'));
+  assert (r->>'ok')::boolean, 'no pudo tomar';
+end $$; commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ declare r json; begin
+  r := tomar((select id from solicitudes where orden='9468065'));
+  assert not (r->>'ok')::boolean and r->>'revisando_por_nombre' = 'Ana Gómez', 'otro pudo tomar: ' || r::text;
+end $$; rollback;
+update solicitudes set revisando_desde = now() - interval '6 minutes' where orden='9468065';
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ declare r json; begin
+  r := tomar((select id from solicitudes where orden='9468065'));
+  assert (r->>'ok')::boolean, 'no se liberó a los 5 min';
+end $$; rollback;
+\echo OK tomar_y_expira_5_min
+
+-- rechazo_sin_comentario_falla
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform responder((select id from solicitudes where orden='9468065'), false, '   '); raise exception 'FALLO rechazó sin comentario';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+\echo OK rechazo_sin_comentario_falla
+
+-- responder_guarda_quien y responder_concurrente
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ declare r json; begin
+  r := responder((select id from solicitudes where orden='9468065'), true, null);
+  assert (r->>'ok')::boolean, 'no autorizó';
+  assert (select respondido_por from solicitudes where orden='9468065') = auth.uid(), 'no guardó quién';
+  assert (select estado from solicitudes where orden='9468065') = 'autorizada';
+  assert (select revisando_por from solicitudes where orden='9468065') is null;
+end $$; commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ declare r json; begin
+  r := responder((select id from solicitudes where orden='9468065'), false, 'tarde');
+  assert not (r->>'ok')::boolean and r->>'respondido_por_nombre' = 'Ana Gómez', 'segunda respuesta ganó: ' || r::text;
+  assert (select estado from solicitudes where orden='9468065') = 'autorizada';
+end $$; rollback;
+\echo OK responder_guarda_quien
+\echo OK responder_concurrente
+
+-- rechazada_permite_reenviar
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+ values ('17725762','483214881','CLIENTE RECIBE PERO NO PUEDE ATENDER','00000000-0000-0000-0000-0000000000f2/a.jpg','00000000-0000-0000-0000-0000000000f2/b.m4a','audio'); commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+select responder((select id from solicitudes where orden='483214881'), false, 'La captura no es del titular'); commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+ values ('17725762','483214881','CLIENTE RECIBE PERO NO PUEDE ATENDER','00000000-0000-0000-0000-0000000000f2/a2.jpg','00000000-0000-0000-0000-0000000000f2/b2.jpg','imagen');
+do $$ begin assert (select count(*) from solicitudes where orden='483214881') = 2; end $$; commit;
+\echo OK rechazada_permite_reenviar
+
+-- encargado_ve_todo_y_personas_sin_cedula
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  assert (select count(*) from solicitudes) = 3, 'encargado no ve todo';
+  assert (select count(*) from personas) >= 4, 'encargado no ve personas';
+  assert (select count(*) from usuarios) = 1, 'encargado ve cédulas de otros';
+end $$; rollback;
+\echo OK encargado_ve_todo_y_personas_sin_cedula
+
+-- storage_carpeta_propia
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+insert into storage.objects(bucket_id, name) values ('soportes','00000000-0000-0000-0000-0000000000f1/x.jpg');
+do $$ begin
+  insert into storage.objects(bucket_id, name) values ('soportes','00000000-0000-0000-0000-0000000000f2/x.jpg');
+  raise exception 'FALLO subió a carpeta ajena';
+exception when others then if sqlerrm like 'FALLO%' then raise; end if; end $$;
+rollback;
+\echo OK storage_carpeta_propia
+
+-- reporte_token_invalido_falla
+begin; set local role anon;
+do $$ begin
+  begin perform * from reporte_autorizaciones('malo', current_date - 1, current_date); raise exception 'FALLO token malo';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (select count(*) from reporte_autorizaciones('tok-prueba', current_date - 1, current_date + 1)) = 3, 'reporte incompleto';
+  assert (select respondido_por_nombre from reporte_autorizaciones('tok-prueba', current_date - 1, current_date + 1) where orden='9468065') = 'Ana Gómez';
+end $$; rollback;
+\echo OK reporte_token_invalido_falla
