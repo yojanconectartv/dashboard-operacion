@@ -210,3 +210,12 @@ do $$ begin
   assert (select respondido_por_nombre from reporte_autorizaciones('tok-prueba', current_date - 1, current_date + 1) where orden='9468065') = 'Ana Gómez';
 end $$; rollback;
 \echo OK reporte_token_invalido_falla
+
+-- supervisores_sin_cedula
+begin; set local role anon;
+do $$ declare r record; begin
+  select * into r from supervisores() limit 1;
+  assert r.nombre = 'William Reina', 'no lista supervisores';
+  assert (select count(*) from supervisores()) = 1, 'lista algo que no es supervisor activo';
+end $$; rollback;
+\echo OK supervisores_sin_cedula

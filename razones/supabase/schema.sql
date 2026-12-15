@@ -188,6 +188,13 @@ grant execute on function public.registrar, public.tomar, public.responder, publ
   to authenticated;
 grant execute on function public.reporte_autorizaciones to anon, authenticated;
 
+-- Lista de supervisores activos para el registro (solo id y nombre).
+create or replace function public.supervisores() returns table(id uuid, nombre text)
+language sql stable security definer set search_path = public as
+$$ select id, nombre from usuarios where rol = 'supervisor' and estado = 'activo' order by nombre $$;
+revoke all on function public.supervisores from public;
+grant execute on function public.supervisores to anon, authenticated;
+
 -- Archivos: carpeta privada "soportes", cada técnico sube en su carpeta.
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
 values ('soportes', 'soportes', false, 2097152,
