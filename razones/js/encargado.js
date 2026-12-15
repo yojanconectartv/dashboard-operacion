@@ -1,0 +1,189 @@
+// Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
+import { sb } from './sesion.js';
+import { cabecera, pintar, esc, mensajeError } from './ui.js';
+import { hace } from './logica.js';
+import { RAZONES } from './razones.js';
+import { ordenarCola, filtrar, respondidasDesde } from './cola.js';
+import { salirYVolver } from './app.js';
+
+const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
+const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
+let yo, extras, timer, gente = [], filas = [], abierta = null, busqueda = '', aviso = '', idsAntes = [];
+
+// extras: pestañas adicionales [{id, titulo, abrir()}] (Yojan agrega "Registros").
+export function iniciar(perfil, pestanasExtra = []) {
+  yo = perfil; extras = pestanasExtra; abierta = null; busqueda = ''; aviso = ''; idsAntes = [];
+  porAutorizar();
+}
+
+function pestanas(activa) {
+  const todas = [{ id: 'cola', titulo: 'Por autorizar' }, { id: 'hist', titulo: '¿Quién autorizó?' }, ...extras];
+  return `<div class="pestanas" id="tabs">${todas.map(t => `<button data-tab="${t.id}" class="${t.id === activa ? 'on' : ''}">${esc(t.titulo)}</button>`).join('')}
+    <button data-tab="salir">Salir</button></div>`;
+}
+function conectarPestanas(app) {
+  app.querySelector('#tabs').onclick = ev => {
+    const id = ev.target.dataset?.tab; if (!id) return;
+    clearInterval(timer);
+    if (id === 'cola') return porAutorizar();
+    if (id === 'hist') return historial();
+    if (id === 'salir') return salirYVolver();
+    extras.find(x => x.id === id)?.abrir();
+  };
+}
+export const volverACola = () => porAutorizar();
+
+async function cargarGente() {
+  const { data } = await sb.from('personas').select('id,nombre,rol');
+  gente = data ?? [];
+}
+const persona = id => gente.find(p => p.id === id);
+
+async function cargarCola() {
+  const { data, error } = await sb.from('solicitudes')
+    .select('id,tecnico_id,cuenta,orden,motivo,detalle,foto_path,soporte_path,soporte_tipo,revisando_por,revisando_desde,creado_en')
+    .eq('estado', 'pendiente').order('creado_en').limit(200);
+  if (error) throw error;
+  if (data.some(s => !persona(s.tecnico_id) || (s.revisando_por && !persona(s.revisando_por)))) await cargarGente();
+  const nuevas = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', revisando_nombre: persona(s.revisando_por)?.nombre }));
+  const salieron = respondidasDesde(idsAntes, nuevas).filter(id => id !== abierta?.id);
+  if (idsAntes.length && salieron.length) {
+    const { data: r } = await sb.from('solicitudes').select('orden,estado,respondido_por').in('id', salieron);
+    const otra = r?.find(x => x.respondido_por !== yo.id);
+    if (otra) {
+      const p = persona(otra.respondido_por);
+      aviso = `${p?.nombre ?? 'Otro encargado'} (${(ROL[p?.rol] ?? '').toLowerCase()}) ${otra.estado === 'autorizada' ? 'autorizó' : 'rechazó'} la orden ${otra.orden}. Ya salió de tu lista.`;
+    }
+  }
+  idsAntes = nuevas.map(f => f.id);
+  filas = ordenarCola(nuevas, new Date(), yo.id);
+}
+
+async function porAutorizar() {
+  clearInterval(timer);
+  const app = pintar(`${cabecera({ sub: `${yo.nombre} · ${ROL[yo.rol]}`, titulo: 'Por autorizar',
+      extra: '<div class="sub">Las ven todos los encargados. Vale la primera respuesta.</div>' })}
+    <div class="cuerpo">${pestanas('cola')}
+      <input type="search" id="q" placeholder="Buscar orden, cuenta o técnico" value="${esc(busqueda)}">
+      <div id="aviso"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
+  conectarPestanas(app);
+  app.querySelector('#q').oninput = ev => { busqueda = ev.target.value; pintarCola(); };
+  try { await cargarGente(); await cargarCola(); pintarCola(); }
+  catch (e) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(e))}</div>`; }
+  timer = setInterval(async () => { try { await cargarCola(); pintarCola(); } catch { /* reintenta */ } }, 15000);
+}
+
+function pintarCola() {
+  const lista = document.getElementById('lista'); if (!lista) return;
+  const h1 = document.querySelector('.cab h1'); if (h1) h1.textContent = `Por autorizar (${filas.length})`;
+  document.getElementById('aviso').innerHTML = aviso ? `<div class="aviso verde">✓ ${esc(aviso)}</div>` : '';
+  const vis = filtrar(filas, busqueda);
+  lista.innerHTML = vis.length ? vis.map(f => f.id === abierta?.id ? detalle(f) : `
+    <div class="tarjeta" data-abrir="${f.id}" role="button" tabindex="0"><div class="entre">
+      <div><div class="tit">Orden ${esc(f.orden)}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
+      ${f.revisa ? `<span class="chip pend">La revisa ${esc(f.revisa)}</span>` : ''}</div></div>`).join('')
+    : `<p class="vacio">${busqueda ? 'No hay pendientes con esa búsqueda.' : 'No hay solicitudes pendientes.'}</p>`;
+  lista.onclick = async ev => {
+    const t = ev.target.closest('[data-abrir]'); if (t) return abrir(Number(t.dataset.abrir));
+    const b = ev.target.closest('[data-resp]'); if (b) return responder(b.dataset.resp === 'si');
+  };
+}
+
+function detalle(f) {
+  const soporte = f.soporte_tipo === 'audio'
+    ? `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener">▶ Escuchar grabación</a>`
+    : `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.soporteUrl ?? '')})">Captura WhatsApp</a>`;
+  return `<div class="tarjeta activa">
+    <div class="entre"><div><div class="tit">Orden ${esc(f.orden)}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
+      <span class="chip no">La estás revisando</span></div>
+    <div class="fila2" style="font-size:13px"><div><div class="meta">Cuenta</div><b>${esc(f.cuenta)}</b></div>
+      <div><div class="meta">Motivo</div><b>${esc(textoRazon(f.motivo))}</b></div></div>
+    ${f.detalle ? `<div>"${esc(f.detalle)}"</div>` : ''}
+    <div class="fotos"><a href="${esc(abierta.fotoUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.fotoUrl ?? '')})">Foto de la fachada</a>${soporte}</div>
+    <input id="coment" placeholder="Comentario (obligatorio si rechazas)">
+    <p class="err" id="e"></p>
+    <div class="fila2"><button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button></div></div>`;
+}
+
+async function abrir(id) {
+  aviso = '';
+  const { data: r, error } = await sb.rpc('tomar', { p_id: id });
+  if (error) { aviso = ''; alertar(mensajeError(error)); return; }
+  if (!r.ok) {
+    await cargarCola(); abierta = null; pintarCola();
+    alertar(r.estado !== 'pendiente' ? `Ya la respondió ${r.respondido_por_nombre}.` : `La está revisando ${r.revisando_por_nombre}.`);
+    return;
+  }
+  const f = filas.find(x => x.id === id);
+  abierta = { id };
+  pintarCola();
+  const firmar = async p => (await sb.storage.from('soportes').createSignedUrl(p, 600)).data?.signedUrl;
+  [abierta.fotoUrl, abierta.soporteUrl] = await Promise.all([firmar(f.foto_path), firmar(f.soporte_path)]);
+  if (abierta?.id === id) pintarCola();
+}
+
+async function responder(autorizar) {
+  const coment = document.getElementById('coment')?.value ?? '';
+  const e = document.getElementById('e');
+  if (!autorizar && !coment.trim()) { e.textContent = 'Escribe por qué la rechazas.'; return; }
+  document.querySelectorAll('[data-resp]').forEach(b => { b.disabled = true; });
+  const { data: r, error } = await sb.rpc('responder', { p_id: abierta.id, p_autorizar: autorizar, p_comentario: coment });
+  if (error) { e.textContent = mensajeError(error); document.querySelectorAll('[data-resp]').forEach(b => { b.disabled = false; }); return; }
+  const f = filas.find(x => x.id === abierta.id);
+  aviso = r.ok ? `${autorizar ? 'Autorizaste' : 'Rechazaste'} la orden ${f?.orden}.` : `Ya la respondió ${r.respondido_por_nombre}.`;
+  idsAntes = idsAntes.filter(id => id !== abierta.id);
+  abierta = null;
+  await cargarCola(); pintarCola();
+}
+
+function alertar(txt) { aviso = txt; const a = document.getElementById('aviso'); if (a) a.innerHTML = `<div class="aviso amar">${esc(txt)}</div>`; aviso = ''; }
+
+// ---- Historial "¿Quién autorizó?" ----
+let filtroHist = 'hoy', textoHist = '';
+
+async function historial() {
+  clearInterval(timer);
+  const app = pintar(`${cabecera({ sub: 'Historial de razones', titulo: '¿Quién autorizó?' })}
+    <div class="cuerpo">${pestanas('hist')}
+      <input type="search" id="q" placeholder="Buscar por orden, cuenta o técnico" value="${esc(textoHist)}">
+      <div class="pestanas" id="filt">${[['hoy', 'Hoy'], ['semana', 'Esta semana'], ['sin', 'Sin autorizar en OFS']]
+        .map(([k, t]) => `<button data-f="${k}" class="${k === filtroHist ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
+  conectarPestanas(app);
+  app.querySelector('#filt').onclick = ev => { if (ev.target.dataset.f) { filtroHist = ev.target.dataset.f; historial(); } };
+  let datos = [];
+  const pintarH = () => {
+    const vis = filtrar(datos, textoHist);
+    app.querySelector('#lista').innerHTML = vis.length ? vis.map(tarjetaHist).join('') : '<p class="vacio">Sin resultados.</p>';
+  };
+  app.querySelector('#q').oninput = ev => { textoHist = ev.target.value; pintarH(); };
+  try {
+    await cargarGente();
+    if (filtroHist === 'sin') {
+      const { data, error } = await sb.from('sin_autorizacion').select('*').order('fecha', { ascending: false }).limit(200);
+      if (error) throw new Error('El cruce con OFS todavía no tiene datos.');
+      datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));
+    } else {
+      const desde = new Date(); desde.setHours(0, 0, 0, 0);
+      if (filtroHist === 'semana') desde.setDate(desde.getDate() - ((desde.getDay() + 6) % 7));
+      const { data, error } = await sb.from('solicitudes')
+        .select('id,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en')
+        .gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
+      if (error) throw error;
+      datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—' }));
+    }
+    pintarH();
+  } catch (e) { app.querySelector('#lista').innerHTML = `<div class="aviso amar">${esc(mensajeError(e))}</div>`; }
+}
+
+function tarjetaHist(s) {
+  if (s.sinAut) return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}</div><span class="chip no">${s.tipo === 'razon_distinta' ? 'Razón distinta' : 'Sin autorización'}</span></div>
+    <div class="meta">${esc(s.tecnico ?? '')} · ${esc(s.fecha)}</div><div>En OFS: ${esc(textoRazon(s.motivo_ofs))}</div>
+    ${s.motivo_app ? `<div class="meta">En la app: ${esc(textoRazon(s.motivo_app))}</div>` : ''}</div>`;
+  const p = persona(s.respondido_por);
+  const chip = s.estado === 'autorizada' ? '<span class="chip ok">Autorizada</span>' : s.estado === 'rechazada' ? '<span class="chip no">Rechazada</span>' : '<span class="chip pend">Pendiente</span>';
+  return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}</div>${chip}</div>
+    <div class="meta">Cuenta ${esc(s.cuenta)} · ${esc(s.tecnico)} · ${hace(s.creado_en)}</div><div>${esc(textoRazon(s.motivo))}</div>
+    <div class="meta">${s.estado === 'pendiente' ? 'Sin responder' : `${s.estado === 'autorizada' ? 'Autorizó' : 'Rechazó'}: <b>${esc(p?.nombre ?? '—')}</b> (${esc(ROL[p?.rol] ?? '')}) · ${hace(s.respondido_en)}`}</div>
+    ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}</div>`;
+}
