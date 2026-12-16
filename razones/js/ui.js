@@ -9,6 +9,7 @@ export function cabecera({ sub = '', titulo, extra = '', volver = false }) {
     ${volver ? '<button class="volver" data-volver>‹ Volver</button>' : ''}
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
     <h1>${esc(titulo)}</h1>${extra}
+    <div class="luces a" aria-hidden="true"></div><div class="luces b" aria-hidden="true"></div>
   </header>`;
 }
 

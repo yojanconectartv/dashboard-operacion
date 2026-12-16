@@ -76,12 +76,17 @@ textarea{height:72px;padding:10px 12px;resize:none}
 .navidad .cab::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
   background-image: radial-gradient(circle, #fff 0 1.4px, transparent 2px), radial-gradient(circle, #fff 0 1px, transparent 1.6px);
   background-size: 46px 38px, 29px 31px; background-position: 7px 5px, 21px 17px; }
-.navidad .cab::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 14px; pointer-events: none;
-  background:
-    radial-gradient(circle at 50% 70%, #FF4D4D 0 4px, transparent 4.6px) 0 0 / 54px 14px repeat-x,
-    radial-gradient(circle at 50% 70%, #FFD24A 0 4px, transparent 4.6px) 18px 0 / 54px 14px repeat-x,
-    radial-gradient(circle at 50% 70%, #3FD07A 0 4px, transparent 4.6px) 36px 0 / 54px 14px repeat-x,
-    linear-gradient(#5B6577, #5B6577) 0 7px / 100% 1.5px no-repeat; }
+.luces { display: none; }
+.navidad .cab::after { content: ""; position: absolute; left: 0; right: 0; bottom: 11px; height: 1.5px; background: #5B6577; pointer-events: none; }
+.navidad .luces { display: block; position: absolute; left: 0; right: 0; bottom: 4px; height: 14px; pointer-events: none;
+  background: radial-gradient(circle at 50% 70%, #FFFDF0 0 3.6px, rgba(255,253,240,.35) 4.2px, transparent 7px) 0 0 / 36px 14px repeat-x;
+  filter: drop-shadow(0 0 3px rgba(255,250,220,.9)); animation: titilar 1.6s ease-in-out infinite; }
+.navidad .luces.b { background-position: 18px 0; animation-delay: .8s; }
+@keyframes titilar { 0%, 100% { opacity: 1; } 50% { opacity: .12; } }
+@media (prefers-reduced-motion: reduce) { .navidad .luces { animation: none; } }
+body::before { content: none; }
+body.navidad::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 6px; z-index: 10; pointer-events: none;
+  background: repeating-linear-gradient(135deg, #C8102E 0 10px, #fff 10px 16px, #1E7F4F 16px 26px, #fff 26px 32px); }
 .navidad .cab .logo { overflow: visible; top: 22px; }
 .navidad .cab { padding-top: 24px; min-height: 92px; }
 .navidad .cab .logo::before { content: ""; position: absolute; width: 40px; height: 35px; top: -19px; left: -13px;

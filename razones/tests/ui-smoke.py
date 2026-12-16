@@ -26,6 +26,11 @@ async def main():
                 await pg.screenshot(path=f'{OUT}/{rol}-1.png')
                 assert await pg.evaluate("document.body.classList.contains('navidad')") == (await pg.evaluate("(()=>{const m=new Date().getMonth();const d=new Date().getDate();return m===11||(m===0&&d<=6)})()")), 'clase navidad'
                 ok_gorro = await pg.evaluate("fetch('gorro.svg').then(r=>r.ok)"); assert ok_gorro, 'falta gorro.svg'
+                if await pg.evaluate("document.body.classList.contains('navidad')"):
+                    anim = await pg.evaluate("[...document.querySelectorAll('.cab .luces')].map(e => getComputedStyle(e).animationName + '|' + getComputedStyle(e).animationDelay)")
+                    assert len(anim) == 2 and all(a.split('|')[0] == 'titilar' for a in anim) and anim[0] != anim[1], f'luces: {anim}'
+                    franja = await pg.evaluate("getComputedStyle(document.body, '::before').backgroundImage")
+                    assert 'repeating-linear-gradient' in franja, f'franja: {franja}'
                 txt = await pg.inner_text('body')
                 if rol == 'none':
                     assert 'Entrar' in txt, txt
