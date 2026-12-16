@@ -101,6 +101,24 @@ async def main():
                 if errores: fallas.append(f'{rol}: {errores}')
                 print('OK', rol)
                 await ctx.close()
+            # Computador: más ancho y en columnas; celular sin cambios.
+            for rol, ancho, esperado in [('supervisor', 1366, True), ('supervisor', 390, False), ('tecnico', 1366, True)]:
+                ctx = await b.new_context(viewport={'width': ancho, 'height': 900})
+                pg = await ctx.new_page()
+                await pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(body=FAKE, content_type='application/javascript'))
+                await pg.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
+                await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol}')")
+                await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
+                w = await pg.evaluate("document.getElementById('app').getBoundingClientRect().width")
+                cols = await pg.evaluate("getComputedStyle(document.getElementById('lista')).gridTemplateColumns.split(' ').length")
+                if esperado:
+                    assert w > 900, f'{rol} {ancho}: app de {w}px'
+                    assert cols >= 2, f'{rol} {ancho}: {cols} columnas'
+                else:
+                    assert w <= 480, f'celular cambió: {w}px'
+                await pg.screenshot(path=f'{OUT}/{rol}-{ancho}.png')
+                print('OK ancho', rol, ancho)
+                await ctx.close()
             await b.close()
     finally:
         srv.terminate()
