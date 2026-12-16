@@ -1,10 +1,10 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261215d';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215d';
-import { hace } from './logica.js?v=20261215d';
-import { RAZONES } from './razones.js?v=20261215d';
-import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261215d';
-import { salirYVolver } from './app.js?v=20261215d';
+import { sb } from './sesion.js?v=20261215e';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215e';
+import { hace } from './logica.js?v=20261215e';
+import { RAZONES } from './razones.js?v=20261215e';
+import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261215e';
+import { salirYVolver } from './app.js?v=20261215e';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;

@@ -1,21 +1,21 @@
-import { pantallaInicial } from './rutas.js?v=20261215d';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215d';
-import { esNavidad } from './logica.js?v=20261215d';
+import { pantallaInicial } from './rutas.js?v=20261215e';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215e';
+import { esNavidad } from './logica.js?v=20261215e';
 
 let S; // módulo de sesión (se carga aparte para mostrar error si no hay internet)
 
 export async function iniciar() {
   try {
-    S = await import('./sesion.js?v=20261215d');
+    S = await import('./sesion.js?v=20261215e');
     const { haySesion, perfil } = await S.perfil();
     const p = pantallaInicial(haySesion, perfil);
     if (p === 'entrar') return pantallaEntrar();
     if (p === 'registro') return pantallaRegistro();
     if (p === 'espera') return pantallaEspera(perfil);
     if (p === 'bloqueado') return pantallaBloqueado(perfil);
-    if (p === 'tecnico') return (await import('./tecnico.js?v=20261215d')).iniciar(perfil);
-    if (p === 'encargado') return (await import('./encargado.js?v=20261215d')).iniciar(perfil);
-    if (p === 'admin') return (await import('./admin.js?v=20261215d')).iniciar(perfil);
+    if (p === 'tecnico') return (await import('./tecnico.js?v=20261215e')).iniciar(perfil);
+    if (p === 'encargado') return (await import('./encargado.js?v=20261215e')).iniciar(perfil);
+    if (p === 'admin') return (await import('./admin.js?v=20261215e')).iniciar(perfil);
   } catch (e) {
     pintar(`${cabecera({ titulo: 'Razones No Done' })}<div class="cuerpo"><div class="aviso rojo">${esc(mensajeError(e))}</div>
       <button class="btn pri" onclick="location.reload()">Intentar de nuevo</button></div>`);
@@ -49,7 +49,7 @@ async function pantallaRegistro() {
   try { sups = await S.supervisores(); } catch { /* se valida al enviar */ }
   const app = pintar(`${cabecera({ sub: 'Operación Ibagué', titulo: 'Crear cuenta' })}
     <form class="cuerpo" id="f">
-      <div class="aviso amar">Autorización de razones No Done. Tu cuenta queda activa cuando Yojan la apruebe.</div>
+      <div class="aviso amar">Autorización de razones No Done. Tu cuenta queda pendiente hasta que la apruebe el administrador.</div>
       <label>Nombre completo<input name="nombre" autocomplete="name" required></label>
       <div class="fila2">
         <label>Cédula<input name="cedula" inputmode="numeric" required ${conSesion ? `value="${esc(s.session.user.email.split('@')[0])}" readonly` : ''}></label>
@@ -79,7 +79,7 @@ async function pantallaRegistro() {
 
 function pantallaEspera(perfil) {
   const app = pintar(`${cabecera({ sub: perfil.nombre, titulo: 'Registro enviado' })}
-    <div class="cuerpo"><div class="aviso amar">Tu cuenta está pendiente. Cuando Yojan la apruebe podrás entrar.</div>
+    <div class="cuerpo"><div class="aviso amar">Tu cuenta queda pendiente hasta que la apruebe el administrador. Después podrás entrar.</div>
     <button class="btn pri" id="r">Revisar de nuevo</button><button class="btn plano" id="s">Salir</button></div>`);
   app.querySelector('#r').onclick = () => iniciar();
   app.querySelector('#s').onclick = async () => { await S.salir(); iniciar(); };
@@ -87,7 +87,7 @@ function pantallaEspera(perfil) {
 
 function pantallaBloqueado(perfil) {
   const app = pintar(`${cabecera({ sub: perfil.nombre, titulo: 'Cuenta sin acceso' })}
-    <div class="cuerpo"><div class="aviso rojo">Tu cuenta fue ${perfil.estado === 'rechazado' ? 'rechazada' : 'desactivada'}. Habla con Yojan.</div>
+    <div class="cuerpo"><div class="aviso rojo">Tu cuenta fue ${perfil.estado === 'rechazado' ? 'rechazada' : 'desactivada'}. Habla con el administrador.</div>
     <button class="btn plano" id="s">Salir</button></div>`);
   app.querySelector('#s').onclick = async () => { await S.salir(); iniciar(); };
 }
