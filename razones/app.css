@@ -88,8 +88,9 @@ body.navidad #app::before { content: ""; display: block; position: sticky; top: 
   background: repeating-linear-gradient(135deg, #C8102E 0 10px, #fff 10px 16px, #1E7F4F 16px 26px, #fff 26px 32px); }
 .navidad .cab .logo { overflow: visible; top: 22px; }
 .navidad .cab { padding-top: 24px; min-height: 92px; }
-.navidad .cab .logo::before { content: ""; position: absolute; width: 40px; height: 35px; top: -19px; left: -13px;
-  transform: rotate(-18deg); background: url(gorro.svg) no-repeat center / contain; z-index: 1; }
+.navidad .cab .logo::before { content: ""; position: absolute; width: 40px; height: 35px; top: -20px; left: 15px;
+  transform: rotate(14deg); transform-origin: 30% 85%; background: url(gorro.svg) no-repeat center / contain; z-index: 1; }
+@media (min-width: 900px) { .navidad .cab .logo::before { width: 46px; height: 40px; top: -23px; left: 17px; } }
 .navidad .tarjeta { border-top: 4px solid transparent;
   border-image: repeating-linear-gradient(45deg, #C8102E 0 7px, #fff 7px 12px, #1E7F4F 12px 19px, #fff 19px 24px) 4; }
 .navidad .tarjeta.activa { border-width: 4px; }

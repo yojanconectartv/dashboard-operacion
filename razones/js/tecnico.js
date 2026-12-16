@@ -1,10 +1,10 @@
 // Pantallas del técnico: mis solicitudes, nueva solicitud y escoger razón.
-import { sb } from './sesion.js?v=20261215c';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215c';
-import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261215c';
-import { RAZONES } from './razones.js?v=20261215c';
-import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261215c';
-import { salirYVolver } from './app.js?v=20261215c';
+import { sb } from './sesion.js?v=20261215d';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215d';
+import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261215d';
+import { RAZONES } from './razones.js?v=20261215d';
+import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261215d';
+import { salirYVolver } from './app.js?v=20261215d';
 
 let yo, borrador, timer;
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;

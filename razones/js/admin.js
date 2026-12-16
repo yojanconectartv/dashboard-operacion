@@ -1,10 +1,10 @@
 // Pantalla de Yojan: aprobar registros, cambiar rol, desactivar y cambiar contraseña.
 // Yojan también usa las pantallas de encargado (pestaña extra "Registros").
-import { sb } from './sesion.js?v=20261215c';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215c';
-import { hace } from './logica.js?v=20261215c';
-import * as encargado from './encargado.js?v=20261215c';
-import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261215c';
+import { sb } from './sesion.js?v=20261215d';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215d';
+import { hace } from './logica.js?v=20261215d';
+import * as encargado from './encargado.js?v=20261215d';
+import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261215d';
 
 const ROLES = [['tecnico', 'Técnico'], ['supervisor', 'Supervisor'], ['interventor', 'Interventor'], ['backoffice', 'Back office']];
 const nombreRol = r => (ROLES.find(x => x[0] === r) ?? [r, 'Administrador'])[1];
