@@ -70,8 +70,8 @@ declare n_sol integer; n_cru integer; n_arch integer; n_cue integer;
 begin
   if not public.es_admin() then raise exception 'Solo el administrador'; end if;
   if p_confirmacion is distinct from 'BORRAR TODO' then raise exception 'Escribe BORRAR TODO para confirmar'; end if;
-  delete from public.sin_autorizacion; get diagnostics n_cru = row_count;
-  delete from public.solicitudes; get diagnostics n_sol = row_count;
+  delete from public.sin_autorizacion where id is not null; get diagnostics n_cru = row_count;
+  delete from public.solicitudes where id is not null; get diagnostics n_sol = row_count;
   perform set_config('storage.allow_delete_query', 'true', true);
   delete from storage.objects where bucket_id = 'soportes'; get diagnostics n_arch = row_count;
   update public.usuarios set aprobado_por = null where id = auth.uid();
