@@ -287,13 +287,17 @@ insert into storage.objects(bucket_id, name, created_at) values
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
 do $$ begin
   assert (select array_agg(n) from soportes_vencidos() n) = array['00000000-0000-0000-0000-0000000000f1/viejo.jpg'], 'vencidos mal';
-  delete from storage.objects where bucket_id='soportes' and name like '%/nuevo.jpg';
   delete from storage.objects where bucket_id='soportes' and name like '%/viejo.jpg';
 end $$; commit;
 do $$ begin
-  assert (select count(*) from storage.objects where name like '%/nuevo.jpg') = 1, 'borró uno nuevo';
+  assert (select count(*) from storage.objects where name like '%/nuevo.jpg') = 1, 'tocó el nuevo';
   assert (select count(*) from storage.objects where name like '%/viejo.jpg') = 0, 'no borró el viejo';
 end $$;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+do $$ begin
+  delete from storage.objects where bucket_id='soportes';
+  assert (select count(*) from storage.objects where bucket_id='soportes') > 0, 'técnico borró soportes';
+end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
 do $$ begin
   begin perform soportes_vencidos(); raise exception 'FALLO técnico lista vencidos';
@@ -316,3 +320,29 @@ do $$ declare n int; begin
   assert (select supervisor_nombre from usuarios where cedula='1110000003') = 'Darwin Suárez', 'aceptó supervisor inventado';
 end $$; rollback;
 \echo OK cambiar_supervisores
+
+-- reiniciar_app (solo admin, con confirmación; conserva solo la cuenta del admin)
+insert into public.sin_autorizacion(fecha, orden, tipo) values ('2026-12-14','123456','sin_autorizacion');
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform reiniciar_app('BORRAR TODO'); raise exception 'FALLO no admin reinició';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+do $$ begin
+  begin perform reiniciar_app('borrar'); raise exception 'FALLO sin confirmación exacta';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+do $$ declare r json; begin
+  r := reiniciar_app('BORRAR TODO');
+  assert (r->>'solicitudes')::int >= 2 and (r->>'cuentas')::int = 5, 'conteos: ' || r::text;
+end $$; commit;
+do $$ begin
+  assert (select count(*) from public.usuarios) = 1 and (select rol from public.usuarios) = 'admin', 'no quedó solo el admin';
+  assert (select count(*) from auth.users) = 1, 'quedaron cuentas';
+  assert (select count(*) from public.solicitudes) = 0, 'quedaron solicitudes';
+  assert (select count(*) from public.sin_autorizacion) = 0, 'quedó cruce';
+  assert (select count(*) from storage.objects where bucket_id = 'soportes') = 0, 'quedaron archivos';
+  assert (select count(*) from public.razones) = 25 and (select count(*) from public.supervisores_ibague) = 8, 'borró configuración';
+end $$;
+\echo OK reiniciar_app

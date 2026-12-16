@@ -87,6 +87,17 @@ async def main():
                     assert '1 técnico(s) quedaron' in await pg.inner_text('body')
                     cs = [c for c in await pg.evaluate('window.__llamadas') if c[1] == 'cambiar_supervisores']
                     assert cs[0][2]['p_cambios'] == [{'cedula': '1110000002', 'supervisor': 'Jeisson Edelber Rivas Segovia'}], cs
+                    await pg.click('[data-volver]'); await pg.wait_for_timeout(400)
+                    await pg.click('#reiniciar'); await pg.wait_for_timeout(300)
+                    assert await pg.is_disabled('#borrarTodo')
+                    await pg.fill('#confirma', 'borrar todo'); assert await pg.is_disabled('#borrarTodo')
+                    await pg.fill('#confirma', 'BORRAR TODO'); assert not await pg.is_disabled('#borrarTodo')
+                    await pg.screenshot(path=f'{OUT}/admin-reiniciar.png')
+                    await pg.click('#borrarTodo'); await pg.wait_for_timeout(600)
+                    t = await pg.inner_text('body'); assert 'La aplicación quedó en cero' in t, t
+                    ll = await pg.evaluate('window.__llamadas')
+                    assert ['remove', ['t1/a.jpg', 't1/b.jpg']] in [[c[0], c[1]] for c in ll], ll
+                    assert any(c[1] == 'reiniciar_app' and c[2] == {'p_confirmacion': 'BORRAR TODO'} for c in ll), ll
                 if errores: fallas.append(f'{rol}: {errores}')
                 print('OK', rol)
                 await ctx.close()

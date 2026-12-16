@@ -43,11 +43,13 @@ export function createClient() {
     rpc: async (fn, args) => {
       window.__llamadas.push(['rpc', fn, args]);
       if (fn === 'supervisores') return { data: ['Alexander Pedraza', 'Darwin Suárez', 'Dilmer Castillo Peralta', 'Edwar Lozano', 'Jeisson Edelber Rivas Segovia', 'Juan Pablo Forero', 'Oscar Pedrozo', 'William Reina'].map(nombre => ({ nombre })), error: null };
+      if (fn === 'soportes_todos') return { data: ['t1/a.jpg', 't1/b.jpg'], error: null };
+      if (fn === 'reiniciar_app') return { data: { solicitudes: 2, cruces: 0, archivos: 2, cuentas: 3 }, error: null };
       if (fn === 'cambiar_supervisores') return { data: args.p_cambios.length, error: null };
       if (fn === 'tomar') return { data: { ok: true }, error: null };
       if (fn === 'responder') { db.solicitudes.find(s => s.id === args.p_id).estado = args.p_autorizar ? 'autorizada' : 'rechazada'; return { data: { ok: true }, error: null }; }
       return { data: null, error: null };
     },
-    storage: { from: () => ({ upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: 'logo-conectar.png' } }) }) },
+    storage: { from: () => ({ remove: async (lista) => { window.__llamadas.push(['remove', lista]); return { error: null }; }, upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: 'logo-conectar.png' } }) }) },
   };
 }

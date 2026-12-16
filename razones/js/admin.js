@@ -28,9 +28,11 @@ async function registros() {
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
     <div class="cuerpo">${encargado.pestanas('reg')}
       <button class="btn sec" id="cambiarSup">Cambiar supervisores con archivo</button>
-      <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
+      <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div>
+      <button class="btn plano" id="reiniciar" style="margin-top:16px">Reiniciar la aplicación desde cero…</button></div>`);
   encargado.conectarPestanas(app);
   app.querySelector('#cambiarSup').onclick = () => cambiarSupervisores();
+  app.querySelector('#reiniciar').onclick = () => reiniciar();
   const { data, error } = await sb.from('usuarios')
     .select('id,cedula,nombre,celular,rol,estado,supervisor_id,supervisor_nombre,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
   if (error) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(error))}</div>`; return; }
@@ -143,5 +145,43 @@ function cambiarSupervisores() {
     app.querySelector('#lhoja').style.display = validas.length > 1 ? '' : 'none';
     sel.onchange = calcular;
     calcular();
+  };
+}
+
+// ---- Reiniciar la aplicación desde cero (conserva solo la cuenta de Yojan) ----
+function reiniciar() {
+  const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Reiniciar la aplicación', volver: true })}
+    <div class="cuerpo">
+      <div class="aviso rojo"><b>Esto no se puede deshacer.</b> Se borran todas las solicitudes, fotos, capturas y grabaciones,
+        el cruce con OFS y todas las cuentas (técnicos, supervisores, interventores y back office). Solo queda tu cuenta.
+        Las razones de OFS y la lista de supervisores se conservan.</div>
+      <label><span>Para confirmar escribe <b>BORRAR TODO</b></span><input id="confirma" autocomplete="off"></label>
+      <button class="btn pri" id="borrarTodo" disabled>Borrar todo y empezar de cero</button>
+      <p class="err" id="e"></p>
+    </div>`);
+  app.querySelector('[data-volver]').onclick = () => registros();
+  const btn = app.querySelector('#borrarTodo');
+  app.querySelector('#confirma').oninput = ev => { btn.disabled = ev.target.value.trim() !== 'BORRAR TODO'; };
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'Borrando archivos…';
+    const e = app.querySelector('#e');
+    try {
+      const { data: archivos, error: e1 } = await sb.rpc('soportes_todos');
+      if (e1) throw e1;
+      for (let i = 0; i < (archivos ?? []).length; i += 100) {
+        const { error } = await sb.storage.from('soportes').remove(archivos.slice(i, i + 100));
+        if (error) throw error;
+      }
+      btn.textContent = 'Borrando registros…';
+      const { data: r, error: e2 } = await sb.rpc('reiniciar_app', { p_confirmacion: 'BORRAR TODO' });
+      if (e2) throw e2;
+      pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Reiniciar la aplicación' })}
+        <div class="cuerpo"><div class="aviso verde">La aplicación quedó en cero. Se borraron ${r.solicitudes} solicitud(es),
+          ${r.archivos} archivo(s), ${r.cruces} fila(s) del cruce y ${r.cuentas} cuenta(s). Tu cuenta sigue activa.</div>
+          <button class="btn pri" id="ok">Volver a Registros</button></div>`).querySelector('#ok').onclick = () => registros();
+    } catch (err) {
+      e.textContent = 'No se pudo terminar: ' + mensajeError(err) + ' Puedes intentarlo de nuevo.';
+      btn.disabled = false; btn.textContent = 'Borrar todo y empezar de cero';
+    }
   };
 }

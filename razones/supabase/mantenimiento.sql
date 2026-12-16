@@ -47,6 +47,37 @@ end $$;
 revoke all on function public.soportes_vencidos from public, anon;
 grant execute on function public.soportes_vencidos to authenticated;
 
+-- Yojan puede borrar soportes (limpieza de 60 días y reinicio de la app); nadie más.
 drop policy if exists soportes_borrar_vencidos on storage.objects;
-create policy soportes_borrar_vencidos on storage.objects for delete to authenticated using (
-  bucket_id = 'soportes' and public.es_admin() and created_at < now() - interval '60 days');
+drop policy if exists soportes_borrar_admin on storage.objects;
+create policy soportes_borrar_admin on storage.objects for delete to authenticated using (
+  bucket_id = 'soportes' and public.es_admin());
+
+create or replace function public.soportes_todos() returns setof text
+language plpgsql stable security definer set search_path = public, storage as $$
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador'; end if;
+  return query select o.name from storage.objects o where o.bucket_id = 'soportes';
+end $$;
+revoke all on function public.soportes_todos from public, anon;
+grant execute on function public.soportes_todos to authenticated;
+
+-- Reiniciar la app desde cero: borra solicitudes, cruces, archivos y todas las cuentas menos la de quien lo pide (Yojan).
+-- Conserva la configuración (razones, supervisores, token del reporte).
+create or replace function public.reiniciar_app(p_confirmacion text) returns json
+language plpgsql security definer set search_path = public, storage, auth as $$
+declare n_sol integer; n_cru integer; n_arch integer; n_cue integer;
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador'; end if;
+  if p_confirmacion is distinct from 'BORRAR TODO' then raise exception 'Escribe BORRAR TODO para confirmar'; end if;
+  delete from public.sin_autorizacion; get diagnostics n_cru = row_count;
+  delete from public.solicitudes; get diagnostics n_sol = row_count;
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.objects where bucket_id = 'soportes'; get diagnostics n_arch = row_count;
+  update public.usuarios set aprobado_por = null where id = auth.uid();
+  delete from auth.users where id <> auth.uid(); get diagnostics n_cue = row_count;
+  delete from public.usuarios where id <> auth.uid();
+  return json_build_object('solicitudes', n_sol, 'cruces', n_cru, 'archivos', n_arch, 'cuentas', n_cue);
+end $$;
+revoke all on function public.reiniciar_app from public, anon;
+grant execute on function public.reiniciar_app to authenticated;
