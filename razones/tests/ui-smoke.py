@@ -29,7 +29,7 @@ async def main():
                 if await pg.evaluate("document.body.classList.contains('navidad')"):
                     anim = await pg.evaluate("[...document.querySelectorAll('.cab .luces')].map(e => getComputedStyle(e).animationName + '|' + getComputedStyle(e).animationDelay)")
                     assert len(anim) == 2 and all(a.split('|')[0] == 'titilar' for a in anim) and anim[0] != anim[1], f'luces: {anim}'
-                    franja = await pg.evaluate("getComputedStyle(document.body, '::before').backgroundImage")
+                    franja = await pg.evaluate("getComputedStyle(document.getElementById('app'), '::before').backgroundImage")
                     assert 'repeating-linear-gradient' in franja, f'franja: {franja}'
                 txt = await pg.inner_text('body')
                 if rol == 'none':
@@ -108,6 +108,17 @@ async def main():
                 if errores: fallas.append(f'{rol}: {errores}')
                 print('OK', rol)
                 await ctx.close()
+            # Con "reducir animaciones" activado en el celular, las luces igual titilan (Yojan lo pidió).
+            ctx = await b.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+            pg = await ctx.new_page()
+            await pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(body=FAKE, content_type='application/javascript'))
+            await pg.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
+            await pg.add_init_script("localStorage.setItem('fake_rol', 'tecnico')")
+            await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
+            if await pg.evaluate("document.body.classList.contains('navidad')"):
+                an = await pg.evaluate("[...document.querySelectorAll('.cab .luces')].map(e => getComputedStyle(e).animationName)")
+                assert an == ['titilar', 'titilar'], f'luces con reducir animaciones: {an}'
+            print('OK luces con reducir animaciones'); await ctx.close()
             # Computador: más ancho y en columnas; celular sin cambios.
             for rol, ancho, esperado in [('supervisor', 1366, True), ('supervisor', 390, False), ('tecnico', 1366, True)]:
                 ctx = await b.new_context(viewport={'width': ancho, 'height': 900})
@@ -117,6 +128,8 @@ async def main():
                 await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol}')")
                 await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
                 w = await pg.evaluate("document.getElementById('app').getBoundingClientRect().width")
+                wf = await pg.evaluate("parseFloat(getComputedStyle(document.getElementById('app'), '::before').width)")
+                assert abs(wf - w) < 2, f'franja de {wf}px y app de {w}px'
                 cols = await pg.evaluate("getComputedStyle(document.getElementById('lista')).gridTemplateColumns.split(' ').length")
                 if esperado:
                     assert w > 900, f'{rol} {ancho}: app de {w}px'

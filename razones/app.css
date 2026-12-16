@@ -83,9 +83,8 @@ textarea{height:72px;padding:10px 12px;resize:none}
   filter: drop-shadow(0 0 3px rgba(255,250,220,.9)); animation: titilar 1.6s ease-in-out infinite; }
 .navidad .luces.b { background-position: 18px 0; animation-delay: .8s; }
 @keyframes titilar { 0%, 100% { opacity: 1; } 50% { opacity: .12; } }
-@media (prefers-reduced-motion: reduce) { .navidad .luces { animation: none; } }
-body::before { content: none; }
-body.navidad::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 6px; z-index: 10; pointer-events: none;
+/* Franja de bastón de caramelo arriba, del mismo ancho de la app (celular y computador). */
+body.navidad #app::before { content: ""; display: block; position: sticky; top: 0; height: 6px; z-index: 10; pointer-events: none;
   background: repeating-linear-gradient(135deg, #C8102E 0 10px, #fff 10px 16px, #1E7F4F 16px 26px, #fff 26px 32px); }
 .navidad .cab .logo { overflow: visible; top: 22px; }
 .navidad .cab { padding-top: 24px; min-height: 92px; }
