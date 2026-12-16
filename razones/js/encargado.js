@@ -1,10 +1,10 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261215g';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215g';
-import { hace } from './logica.js?v=20261215g';
-import { RAZONES } from './razones.js?v=20261215g';
-import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261215g';
-import { salirYVolver } from './app.js?v=20261215g';
+import { sb } from './sesion.js?v=20261216a';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261216a';
+import { hace } from './logica.js?v=20261216a';
+import { RAZONES } from './razones.js?v=20261216a';
+import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261216a';
+import { salirYVolver } from './app.js?v=20261216a';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -164,6 +164,10 @@ async function historial() {
     app.querySelector('#lista').innerHTML = vis.length ? vis.map(tarjetaHist).join('') : '<p class="vacio">Sin resultados.</p>';
   };
   app.querySelector('#q').oninput = ev => { textoHist = ev.target.value; pintarH(); };
+  app.querySelector('#lista').onclick = ev => {
+    const b = ev.target.closest('[data-evidencia]'); if (!b) return;
+    const s = datos.find(x => String(x.id) === b.dataset.evidencia); if (s) verEvidencia(b, s);
+  };
   try {
     await cargarGente();
     if (filtroHist === 'sin') {
@@ -174,7 +178,7 @@ async function historial() {
       const desde = new Date(); desde.setHours(0, 0, 0, 0);
       if (filtroHist === 'semana') desde.setDate(desde.getDate() - ((desde.getDay() + 6) % 7));
       const { data, error } = await sb.from('solicitudes')
-        .select('id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en')
+        .select('id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo')
         .gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
       if (error) throw error;
       datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—' }));
@@ -193,5 +197,30 @@ function tarjetaHist(s) {
   return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div>${chip}</div>
     <div class="meta">Cuenta ${esc(s.cuenta)} · ${esc(s.tecnico)} · ${hace(s.creado_en)}</div><div>${esc(textoRazon(s.motivo))}</div>
     <div class="meta">${s.estado === 'pendiente' ? 'Sin responder' : `${s.estado === 'autorizada' ? 'Autorizó' : 'Rechazó'}: <b>${esc(p?.nombre ?? '—')}</b> (${esc(ROL[p?.rol] ?? '')}) · ${hace(s.respondido_en)}`}</div>
-    ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}</div>`;
+    ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}
+    ${s.estado === 'autorizada' ? `<button class="btn plano" data-evidencia="${s.id}" style="align-self:flex-start;padding:4px 0">Ver evidencia</button>
+      <div data-caja-evidencia="${s.id}"></div>` : ''}</div>`;
+}
+
+// Evidencia de una razón autorizada: enlaces temporales (10 min). Los archivos se guardan 60 días.
+async function verEvidencia(boton, s) {
+  const caja = document.querySelector(`[data-caja-evidencia="${s.id}"]`);
+  if (caja.innerHTML) { caja.innerHTML = ''; boton.textContent = 'Ver evidencia'; return; }
+  boton.textContent = 'Cargando…';
+  const firmar = async p => {
+    if (!p) return null;
+    const { data, error } = await sb.storage.from('soportes').createSignedUrl(p, 600);
+    return error ? null : data?.signedUrl;
+  };
+  const [foto, soporte] = await Promise.all([firmar(s.foto_path), firmar(s.soporte_path)]);
+  boton.textContent = 'Ocultar evidencia';
+  if (!foto && !soporte) {
+    caja.innerHTML = '<div class="aviso amar">La evidencia ya no está guardada (las fotos y grabaciones se borran a los 60 días).</div>';
+    return;
+  }
+  const enlace = (url, txt, img) => url
+    ? `<a href="${esc(url)}" target="_blank" rel="noopener" ${img ? `style="background-image:url(${esc(url)})"` : ''}>${txt}</a>`
+    : `<div>${txt}: no disponible</div>`;
+  caja.innerHTML = `<div class="fotos">${enlace(foto, 'Foto de la fachada', true)}${s.soporte_path
+    ? enlace(soporte, s.soporte_tipo === 'audio' ? '▶ Escuchar grabación' : 'Captura WhatsApp', s.soporte_tipo !== 'audio') : ''}</div>`;
 }

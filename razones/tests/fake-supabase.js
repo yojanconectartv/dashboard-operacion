@@ -14,6 +14,7 @@ const db = {
   solicitudes: [
     { id: 1, tecnico_id: 't1', cuenta: '57699323', orden: '9509421', motivo: 'PROBLEMAS RED EXTERNA / ODN / HFC', detalle: 'Caja NAP sin puertos', foto_path: 't1/a.jpg', soporte_path: 't1/b.jpg', soporte_tipo: 'imagen', estado: 'pendiente', creado_en: new Date(ahora - 24e4).toISOString() },
     { id: 2, tecnico_id: 't1', cuenta: '61408236', orden: '9468065', motivo: 'CLIENTE NO ATIENDE', estado: 'autorizada', respondido_por: 's1', respondido_en: new Date(ahora - 6e4).toISOString(), foto_path: 't1/c.jpg', soporte_path: 't1/d.m4a', soporte_tipo: 'audio', creado_en: new Date(ahora - 6e5).toISOString() },
+    { id: 7, tecnico_id: 't1', cuenta: '44445555', orden: '9400001', motivo: 'CLIENTE NO ATIENDE', estado: 'autorizada', respondido_por: 's1', respondido_en: new Date(ahora - 3e5).toISOString(), foto_path: 't1/vencido-f.jpg', soporte_path: 't1/vencido-s.jpg', soporte_tipo: 'imagen', creado_en: new Date(ahora - 4e5).toISOString() },
     { id: 5, tipo: 'gestion', tecnico_id: 't1', cuenta: '11112222', orden: '9600001', motivo: 'CLIENTE NO ATIENDE', detalle: 'No abre', foto_path: 't1/g.jpg', soporte_path: null, soporte_tipo: null, estado: 'pendiente', creado_en: new Date(ahora - 12e4).toISOString() },
   ],
 };
@@ -54,6 +55,6 @@ export function createClient() {
       if (fn === 'responder') { db.solicitudes.find(s => s.id === args.p_id).estado = args.p_autorizar ? 'autorizada' : 'rechazada'; return { data: { ok: true }, error: null }; }
       return { data: null, error: null };
     },
-    storage: { from: () => ({ remove: async (lista) => { window.__llamadas.push(['remove', lista]); return { error: null }; }, upload: async () => ({ error: null }), createSignedUrl: async () => ({ data: { signedUrl: 'logo-conectar.png' } }) }) },
+    storage: { from: () => ({ remove: async (lista) => { window.__llamadas.push(['remove', lista]); return { error: null }; }, upload: async () => ({ error: null }), createSignedUrl: async (p) => /vencido/.test(p) ? { data: null, error: { message: 'Object not found' } } : ({ data: { signedUrl: 'logo-conectar.png' } }) }) },
   };
 }

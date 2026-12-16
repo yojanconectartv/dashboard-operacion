@@ -93,6 +93,12 @@ async def main():
                     await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-hist.png')
                     assert 'Autorizó' in await pg.inner_text('body')
+                    await pg.click('[data-evidencia="2"]'); await pg.wait_for_timeout(500)
+                    ev = pg.locator('[data-caja-evidencia="2"]')
+                    assert await ev.locator('a').count() == 2 and 'Escuchar grabación' in await ev.inner_text(), await ev.inner_html()
+                    await pg.click('[data-evidencia="7"]'); await pg.wait_for_timeout(500)
+                    assert 'ya no está guardada' in await pg.locator('[data-caja-evidencia="7"]').inner_text()
+                    await pg.screenshot(path=f'{OUT}/{rol}-evidencia.png')
                     await pg.click('[data-f="sin"]'); await pg.wait_for_timeout(400)
                     assert 'todavía no tiene datos' in await pg.inner_text('body')
                 if rol == 'admin':
