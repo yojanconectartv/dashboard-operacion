@@ -1,10 +1,10 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261215e';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215e';
-import { hace } from './logica.js?v=20261215e';
-import { RAZONES } from './razones.js?v=20261215e';
-import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261215e';
-import { salirYVolver } from './app.js?v=20261215e';
+import { sb } from './sesion.js?v=20261215f';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261215f';
+import { hace } from './logica.js?v=20261215f';
+import { RAZONES } from './razones.js?v=20261215f';
+import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261215f';
+import { salirYVolver } from './app.js?v=20261215f';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -41,7 +41,7 @@ const persona = id => gente.find(p => p.id === id);
 
 async function cargarCola() {
   const { data, error } = await sb.from('solicitudes')
-    .select('id,tecnico_id,cuenta,orden,motivo,detalle,foto_path,soporte_path,soporte_tipo,revisando_por,revisando_desde,creado_en')
+    .select('id,tipo,tecnico_id,cuenta,orden,motivo,detalle,foto_path,soporte_path,soporte_tipo,revisando_por,revisando_desde,creado_en')
     .eq('estado', 'pendiente').order('creado_en').limit(200);
   if (error) throw error;
   if (data.some(s => !persona(s.tecnico_id) || (s.revisando_por && !persona(s.revisando_por)))) await cargarGente();
@@ -80,7 +80,7 @@ function pintarCola() {
   const vis = filtrar(filas, busqueda);
   lista.innerHTML = vis.length ? vis.map(f => f.id === abierta?.id ? detalle(f) : `
     <div class="tarjeta" data-abrir="${f.id}" role="button" tabindex="0"><div class="entre">
-      <div><div class="tit">Orden ${esc(f.orden)}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
+      <div><div class="tit">Orden ${esc(f.orden)}${f.tipo === 'gestion' ? ' <span class="chip pend">Gestión</span>' : ''}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
       ${f.revisa ? `<span class="chip pend">La revisa ${esc(f.revisa)}</span>` : ''}</div></div>`).join('')
     : `<p class="vacio">${busqueda ? 'No hay pendientes con esa búsqueda.' : 'No hay solicitudes pendientes.'}</p>`;
   lista.onclick = async ev => {
@@ -90,19 +90,23 @@ function pintarCola() {
 }
 
 function detalle(f) {
-  const soporte = f.soporte_tipo === 'audio'
+  const g = f.tipo === 'gestion';
+  const soporte = g ? '' : f.soporte_tipo === 'audio'
     ? `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener">▶ Escuchar grabación</a>`
     : `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.soporteUrl ?? '')})">Captura WhatsApp</a>`;
   return `<div class="tarjeta activa">
-    <div class="entre"><div><div class="tit">Orden ${esc(f.orden)}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
+    <div class="entre"><div><div class="tit">Orden ${esc(f.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
       <span class="chip no">La estás revisando</span></div>
     <div class="fila2" style="font-size:13px"><div><div class="meta">Cuenta</div><b>${esc(f.cuenta)}</b></div>
       <div><div class="meta">Motivo</div><b>${esc(textoRazon(f.motivo))}</b></div></div>
     ${f.detalle ? `<div>"${esc(f.detalle)}"</div>` : ''}
     <div class="fotos"><a href="${esc(abierta.fotoUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.fotoUrl ?? '')})">Foto de la fachada</a>${soporte}</div>
-    <input id="coment" placeholder="Comentario (obligatorio si rechazas)">
+    ${g ? '<div class="aviso amar">Contacta al cliente. Si atiende, el técnico debe realizar la instalación; si no, autoriza la razón.</div>' : ''}
+    <input id="coment" placeholder="${g ? 'Comentario (opcional)' : 'Comentario (obligatorio si rechazas)'}">
     <p class="err" id="e"></p>
-    <div class="fila2"><button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button></div></div>`;
+    <div class="fila2">${g
+      ? '<button class="btn sec" data-resp="no">Cliente atiende · realizar instalación</button><button class="btn ok" data-resp="si">Autorizar razón</button>'
+      : '<button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button>'}</div></div>`;
 }
 
 async function abrir(id) {
@@ -118,19 +122,22 @@ async function abrir(id) {
   abierta = { id };
   pintarCola();
   const firmar = async p => (await sb.storage.from('soportes').createSignedUrl(p, 600)).data?.signedUrl;
-  [abierta.fotoUrl, abierta.soporteUrl] = await Promise.all([firmar(f.foto_path), firmar(f.soporte_path)]);
+  [abierta.fotoUrl, abierta.soporteUrl] = await Promise.all([firmar(f.foto_path), f.soporte_path ? firmar(f.soporte_path) : null]);
   if (abierta?.id === id) pintarCola();
 }
 
 async function responder(autorizar) {
   const coment = document.getElementById('coment')?.value ?? '';
   const e = document.getElementById('e');
-  if (!autorizar && !coment.trim()) { e.textContent = 'Escribe por qué la rechazas.'; return; }
+  const actual = filas.find(x => x.id === abierta.id);
+  if (!autorizar && !coment.trim() && actual?.tipo !== 'gestion') { e.textContent = 'Escribe por qué la rechazas.'; return; }
   document.querySelectorAll('[data-resp]').forEach(b => { b.disabled = true; });
   const { data: r, error } = await sb.rpc('responder', { p_id: abierta.id, p_autorizar: autorizar, p_comentario: coment });
   if (error) { e.textContent = mensajeError(error); document.querySelectorAll('[data-resp]').forEach(b => { b.disabled = false; }); return; }
   const f = filas.find(x => x.id === abierta.id);
-  aviso = r.ok ? `${autorizar ? 'Autorizaste' : 'Rechazaste'} la orden ${f?.orden}.` : `Ya la respondió ${r.respondido_por_nombre}.`;
+  aviso = !r.ok ? `Ya la respondió ${r.respondido_por_nombre}.`
+    : f?.tipo === 'gestion' ? (autorizar ? `Autorizaste la razón de la orden ${f?.orden}.` : `Orden ${f?.orden}: el técnico debe realizar la instalación.`)
+    : `${autorizar ? 'Autorizaste' : 'Rechazaste'} la orden ${f?.orden}.`;
   idsAntes = idsAntes.filter(id => id !== abierta.id);
   abierta = null;
   await cargarCola(); pintarCola();
@@ -167,7 +174,7 @@ async function historial() {
       const desde = new Date(); desde.setHours(0, 0, 0, 0);
       if (filtroHist === 'semana') desde.setDate(desde.getDate() - ((desde.getDay() + 6) % 7));
       const { data, error } = await sb.from('solicitudes')
-        .select('id,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en')
+        .select('id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en')
         .gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
       if (error) throw error;
       datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—' }));
@@ -181,8 +188,9 @@ function tarjetaHist(s) {
     <div class="meta">${esc(s.tecnico ?? '')} · ${esc(s.fecha)}</div><div>En OFS: ${esc(textoRazon(s.motivo_ofs))}</div>
     ${s.motivo_app ? `<div class="meta">En la app: ${esc(textoRazon(s.motivo_app))}</div>` : ''}</div>`;
   const p = persona(s.respondido_por);
-  const chip = s.estado === 'autorizada' ? '<span class="chip ok">Autorizada</span>' : s.estado === 'rechazada' ? '<span class="chip no">Rechazada</span>' : '<span class="chip pend">Pendiente</span>';
-  return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}</div>${chip}</div>
+  const g = s.tipo === 'gestion';
+  const chip = s.estado === 'autorizada' ? '<span class="chip ok">Autorizada</span>' : s.estado === 'rechazada' ? `<span class="chip no">${g ? 'Cliente atiende' : 'Rechazada'}</span>` : '<span class="chip pend">Pendiente</span>';
+  return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div>${chip}</div>
     <div class="meta">Cuenta ${esc(s.cuenta)} · ${esc(s.tecnico)} · ${hace(s.creado_en)}</div><div>${esc(textoRazon(s.motivo))}</div>
     <div class="meta">${s.estado === 'pendiente' ? 'Sin responder' : `${s.estado === 'autorizada' ? 'Autorizó' : 'Rechazó'}: <b>${esc(p?.nombre ?? '—')}</b> (${esc(ROL[p?.rol] ?? '')}) · ${hace(s.respondido_en)}`}</div>
     ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}</div>`;

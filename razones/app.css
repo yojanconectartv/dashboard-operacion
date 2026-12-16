@@ -53,6 +53,9 @@ textarea{height:72px;padding:10px 12px;resize:none}
 .radio{width:18px;height:18px;border-radius:50%;border:2px solid var(--borde);flex-shrink:0}
 .sel .radio{border-color:var(--rojo);background:radial-gradient(var(--rojo) 0 4px,transparent 5px)}
 
+.tarjeta.opcion { border: 2px solid var(--borde); text-align: left; font: inherit; color: var(--osc); cursor: pointer; padding: 16px; }
+.tarjeta.opcion:hover { border-color: var(--rojo); }
+
 /* Computador: más ancho y en columnas. El celular queda igual. */
 @media (min-width: 900px) {
   #app { max-width: 1180px; }

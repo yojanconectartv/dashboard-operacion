@@ -47,3 +47,13 @@ test('esNavidad: del 1 de diciembre al 6 de enero', async () => {
   assert.equal(esNavidad(new Date('2027-01-07T08:00:00-05:00')), false);
   assert.equal(esNavidad(new Date('2026-11-30T23:00:00-05:00')), false);
 });
+test('validarSolicitud de gestión: solo exige la foto de la fachada', () => {
+  const g = { tipo: 'gestion', cuenta: '61408236', orden: '9468065', motivo: 'CLIENTE NO ATIENDE', foto: {}, soporte: null };
+  assert.deepEqual(validarSolicitud(g), []);
+  assert.ok(validarSolicitud({ ...g, foto: null }).some(m => /fachada/.test(m)));
+  assert.ok(validarSolicitud({ ...g, tipo: 'razon' }).some(m => /captura o grabación/.test(m)));
+});
+test('mensajeError traduce la foto que no se puede leer', async () => {
+  const { mensajeError } = await import('../js/ui.js');
+  assert.match(mensajeError(new Error('The source image could not be decoded.')), /No pude leer esa foto/);
+});

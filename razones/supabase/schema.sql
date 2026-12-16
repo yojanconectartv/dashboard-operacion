@@ -43,8 +43,8 @@ create table if not exists public.solicitudes(
   motivo text not null references public.razones(ofs),
   detalle text check (length(detalle) <= 500),
   foto_path text not null,
-  soporte_path text not null,
-  soporte_tipo text not null check (soporte_tipo in ('imagen','audio')),
+  soporte_path text,
+  soporte_tipo text check (soporte_tipo in ('imagen','audio')),
   estado text not null default 'pendiente' check (estado in ('pendiente','autorizada','rechazada')),
   revisando_por uuid references public.usuarios(id),
   revisando_desde timestamptz,
@@ -56,6 +56,13 @@ create table if not exists public.solicitudes(
 create unique index if not exists solicitudes_orden_viva on public.solicitudes(orden) where estado <> 'rechazada';
 create index if not exists solicitudes_estado on public.solicitudes(estado, creado_en);
 alter table public.solicitudes enable row level security;
+-- Tipo: 'razon' (con foto y captura/grabación; la ven todos los encargados) o 'gestion' (solo foto; solo back office).
+alter table public.solicitudes add column if not exists tipo text not null default 'razon' check (tipo in ('razon','gestion'));
+alter table public.solicitudes alter column soporte_path drop not null;
+alter table public.solicitudes alter column soporte_tipo drop not null;
+alter table public.solicitudes drop constraint if exists solicitudes_soporte_razon;
+alter table public.solicitudes add constraint solicitudes_soporte_razon
+  check (tipo = 'gestion' or (soporte_path is not null and soporte_tipo is not null));
 
 -- Ayudantes de rol (security definer para poder leer usuarios sin RLS)
 create or replace function public.mi_rol() returns text language sql stable security definer set search_path = public as
@@ -64,6 +71,10 @@ create or replace function public.es_encargado() returns boolean language sql st
 $$ select coalesce(mi_rol() in ('supervisor','interventor','backoffice','admin'), false) $$;
 create or replace function public.es_admin() returns boolean language sql stable security definer set search_path = public as
 $$ select coalesce(mi_rol() = 'admin', false) $$;
+create or replace function public.es_backoffice() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(mi_rol() in ('backoffice','admin'), false) $$;
+create or replace function public.puede_ver(p_tipo text) returns boolean language sql stable security definer set search_path = public as
+$$ select case when p_tipo = 'gestion' then es_backoffice() else es_encargado() end $$;
 create or replace function public.es_tecnico() returns boolean language sql stable security definer set search_path = public as
 $$ select coalesce(mi_rol() = 'tecnico', false) $$;
 create or replace function public.nombre_de(p uuid) returns text language sql stable security definer set search_path = public as
@@ -78,7 +89,7 @@ create policy usuarios_leer on public.usuarios for select using (id = auth.uid()
 
 drop policy if exists solicitudes_leer on public.solicitudes;
 create policy solicitudes_leer on public.solicitudes for select
-  using (tecnico_id = auth.uid() or es_encargado());
+  using (tecnico_id = auth.uid() or puede_ver(tipo));
 drop policy if exists solicitudes_crear on public.solicitudes;
 create policy solicitudes_crear on public.solicitudes for insert with check (
   es_tecnico()
@@ -88,7 +99,7 @@ create policy solicitudes_crear on public.solicitudes for insert with check (
   and respondido_por is null and respondido_en is null and comentario is null
   and exists (select 1 from razones r where r.ofs = motivo and r.activa)
   and foto_path like auth.uid()::text || '/%'
-  and soporte_path like auth.uid()::text || '/%'
+  and (soporte_path like auth.uid()::text || '/%' or (tipo = 'gestion' and soporte_path is null))
 );
 
 -- Personas: nombre y rol de usuarios activos, sin cédula ni celular, solo para usuarios activos.
@@ -128,7 +139,7 @@ create or replace function public.tomar(p_id bigint) returns json
 language plpgsql security definer set search_path = public as $$
 declare v solicitudes;
 begin
-  if not es_encargado() then raise exception 'No autorizado'; end if;
+  if not puede_ver((select tipo from solicitudes where id = p_id)) then raise exception 'No autorizado'; end if;
   update solicitudes set revisando_por = auth.uid(), revisando_desde = now()
    where id = p_id and estado = 'pendiente'
      and (revisando_por is null or revisando_por = auth.uid() or revisando_desde < now() - interval '5 minutes')
@@ -142,11 +153,12 @@ end $$;
 -- Responder: la primera respuesta vale; quién respondió lo pone la base.
 create or replace function public.responder(p_id bigint, p_autorizar boolean, p_comentario text) returns json
 language plpgsql security definer set search_path = public as $$
-declare v solicitudes;
+declare v solicitudes; v_tipo text := (select tipo from solicitudes where id = p_id);
 begin
-  if not es_encargado() then raise exception 'No autorizado'; end if;
+  if not puede_ver(v_tipo) then raise exception 'No autorizado'; end if;
   if not p_autorizar and coalesce(trim(p_comentario), '') = '' then
-    raise exception 'El comentario es obligatorio para rechazar';
+    if v_tipo = 'gestion' then p_comentario := 'El cliente atiende: realiza la instalación.';
+    else raise exception 'El comentario es obligatorio para rechazar'; end if;
   end if;
   update solicitudes set
      estado = case when p_autorizar then 'autorizada' else 'rechazada' end,
@@ -198,10 +210,10 @@ end $$;
 
 revoke all on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.reporte_autorizaciones, public.mi_rol, public.es_encargado, public.es_admin,
-  public.es_tecnico, public.nombre_de from public, anon;
+  public.es_tecnico, public.nombre_de, public.es_backoffice, public.puede_ver from public, anon;
 grant execute on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
-  public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de
-  to authenticated;
+  public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de,
+  public.es_backoffice, public.puede_ver to authenticated;
 grant execute on function public.reporte_autorizaciones to anon, authenticated;
 
 -- Lista de supervisores para el registro (lista fija de Ibagué).

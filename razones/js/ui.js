@@ -1,5 +1,5 @@
 // Ayudantes de pantalla compartidos.
-import { LOGO } from './config.js?v=20261215e';
+import { LOGO } from './config.js?v=20261215f';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -26,6 +26,7 @@ export function mensajeError(e) {
   if (/already registered|already exists/i.test(m)) return 'Esa cédula ya tiene cuenta. Entra con tu contraseña.';
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 6 caracteres.';
   if (/duplicate key.*orden/i.test(m)) return 'Esa orden ya tiene una solicitud pendiente o autorizada.';
+  if (/could not be decoded|decode/i.test(m)) return 'No pude leer esa foto. Tómala otra vez con la cámara.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sin conexión. Revisa los datos o el wifi e intenta de nuevo.';
   return m;
 }

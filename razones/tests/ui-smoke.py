@@ -4,6 +4,8 @@ from playwright.async_api import async_playwright
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAKE = open(os.path.join(RAIZ, 'tests', 'fake-supabase.js')).read()
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/razones-ui'
+import base64
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAOklEQVR4Xu3QQQ0AMAzDwK6Uwp/BQE0j4Xx8BCz53GQathH9DGNcjXE1xtUYV2NcjXE1xtUYV2Nqqx+p0QFuI2293gAAAABJRU5ErkJggg==')
 os.makedirs(OUT, exist_ok=True)
 
 async def main():
@@ -13,7 +15,7 @@ async def main():
     try:
         async with async_playwright() as p:
             b = await p.chromium.launch()
-            for rol in ['none', 'tecnico', 'supervisor', 'admin']:
+            for rol in ['none', 'tecnico', 'tecnico-gestion', 'supervisor', 'backoffice', 'admin']:
                 ctx = await b.new_context(viewport={'width': 390, 'height': 844})
                 pg = await ctx.new_page()
                 errores = []
@@ -21,7 +23,7 @@ async def main():
                 pg.on('console', lambda m: errores.append(m.text) if m.type == 'error' and 'fonts' not in m.text else None)
                 await pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(body=FAKE, content_type='application/javascript'))
                 await pg.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
-                await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol}')")
+                await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol.split('-')[0]}')")
                 await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
                 await pg.screenshot(path=f'{OUT}/{rol}-1.png')
                 assert await pg.evaluate("document.body.classList.contains('navidad')") == (await pg.evaluate("(()=>{const m=new Date().getMonth();const d=new Date().getDate();return m===11||(m===0&&d<=6)})()")), 'clase navidad'
@@ -45,6 +47,9 @@ async def main():
                 if rol == 'tecnico':
                     assert 'Orden 9468065' in txt and 'William Reina' in txt, txt
                     await pg.click('#nueva'); await pg.wait_for_timeout(300)
+                    assert await pg.locator('[data-tipo]').count() == 2, 'no ofrece razonar / gestión'
+                    await pg.screenshot(path=f'{OUT}/tecnico-elegir.png')
+                    await pg.click('[data-tipo="razon"]'); await pg.wait_for_timeout(300)
                     assert await pg.is_disabled('#enviar')
                     await pg.click('#razon'); await pg.wait_for_timeout(300)
                     n = await pg.locator('button[data-ofs]').count(); assert n == 25, n
@@ -52,8 +57,33 @@ async def main():
                     await pg.click('button[data-ofs="CLIENTE NO ATIENDE"]'); await pg.wait_for_timeout(300)
                     assert 'Cliente no atiende' in await pg.inner_text('body')
                     await pg.screenshot(path=f'{OUT}/tecnico-nueva.png')
+                if rol == 'tecnico-gestion':
+                    assert 'Gestión' in txt, 'el técnico no ve su gestión marcada'
+                    await pg.click('#nueva'); await pg.wait_for_timeout(300)
+                    await pg.click('[data-tipo="gestion"]'); await pg.wait_for_timeout(300)
+                    assert await pg.locator('#sop').count() == 0, 'gestión no debe pedir captura'
+                    await pg.fill('[name=cuenta]', '61408236'); await pg.fill('[name=orden]', '9700001')
+                    await pg.click('#razon'); await pg.wait_for_timeout(200); await pg.click('button[data-ofs="CLIENTE NO ATIENDE"]'); await pg.wait_for_timeout(300)
+                    assert await pg.is_disabled('#enviar')
+                    await pg.set_input_files('#foto', files=[{'name': 'f.png', 'mimeType': 'image/png', 'buffer': PNG}])
+                    await pg.wait_for_selector('.soporte.listo', timeout=5000); await pg.wait_for_timeout(200)
+                    assert not await pg.is_disabled('#enviar'), 'con la foto basta para gestión: ' + await pg.inner_text('.pie') + ' | ' + await pg.inner_text('#e')
+                    await pg.screenshot(path=f'{OUT}/tecnico-gestion.png')
+                    await pg.click('#enviar'); await pg.wait_for_timeout(500)
+                    ins = [c for c in await pg.evaluate('window.__llamadas') if c[0] == 'insert']
+                    assert ins and ins[-1][2]['tipo'] == 'gestion' and ins[-1][2]['soporte_path'] is None, ins
+                if rol == 'backoffice':
+                    assert 'Orden 9600001' in txt and 'Por autorizar (2)' in txt, txt
+                    await pg.click('[data-abrir="5"]'); await pg.wait_for_timeout(500)
+                    t = await pg.inner_text('body'); assert 'Cliente atiende' in t and 'Autorizar razón' in t, t
+                    await pg.screenshot(path=f'{OUT}/backoffice-gestion.png')
+                    await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(400)
+                    r = [c for c in await pg.evaluate('window.__llamadas') if c[1] == 'responder']
+                    assert r and r[-1][2]['p_autorizar'] is False, r
+                if rol == 'supervisor':
+                    assert 'Orden 9600001' not in txt
                 if rol in ('supervisor', 'admin'):
-                    assert 'Orden 9509421' in txt and 'Por autorizar (1)' in txt, txt
+                    assert 'Orden 9509421' in txt and f"Por autorizar ({1 if rol == 'supervisor' else 2})" in txt, txt
                     await pg.click('[data-abrir="1"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-detalle.png')
                     await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(200)

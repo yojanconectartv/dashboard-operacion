@@ -1,4 +1,4 @@
-import { RAZONES } from './razones.js?v=20261215e';
+import { RAZONES } from './razones.js?v=20261215f';
 
 const OFS = new Set(RAZONES.map(r => r.ofs));
 
@@ -14,13 +14,13 @@ export function limpiarOrden(txt) {
   return String(txt ?? '').trim().split('_')[0];
 }
 
-export function validarSolicitud({ cuenta, orden, motivo, foto, soporte }) {
+export function validarSolicitud({ tipo = 'razon', cuenta, orden, motivo, foto, soporte }) {
   const errores = [];
   if (!/^\d{4,12}$/.test(String(cuenta ?? '').trim())) errores.push('Escribe el número de cuenta (solo números).');
   if (!/^\d{5,12}$/.test(limpiarOrden(orden))) errores.push('Escribe el número de orden (solo números).');
   if (!OFS.has(motivo)) errores.push('Escoge una razón de la lista de OFS.');
   if (!foto) errores.push('Falta la foto de la fachada.');
-  if (!soporte) errores.push('Falta la captura o grabación.');
+  if (tipo !== 'gestion' && !soporte) errores.push('Falta la captura o grabación.');
   return errores;
 }
 

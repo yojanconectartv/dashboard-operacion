@@ -321,6 +321,51 @@ do $$ declare n int; begin
 end $$; rollback;
 \echo OK cambiar_supervisores
 
+-- gestion: solo back office (y admin) la ve y la responde
+insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000e1','1110000007@razones.local');
+insert into public.usuarios(id, cedula, nombre, rol, estado) values ('00000000-0000-0000-0000-0000000000e1','1110000007','Lina Back','backoffice','activo');
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+insert into solicitudes(tipo, cuenta, orden, motivo, detalle, foto_path, soporte_path, soporte_tipo)
+ values ('gestion','11112222','9600001','CLIENTE NO ATIENDE','No abre','00000000-0000-0000-0000-0000000000f1/g1.jpg', null, null);
+insert into solicitudes(tipo, cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+ values ('gestion','11113333','9600002','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/g2.jpg', null, null);
+do $$ begin
+  begin insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+    values ('1234','9600009','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/a.jpg', null, null);
+    raise exception 'FALLO razón sin soporte';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'el técnico no ve su gestión';
+end $$; commit;
+select set_config('test.g1', (select id::text from solicitudes where orden = '9600001'), false);
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  assert (select count(*) from solicitudes where tipo = 'gestion') = 0, 'supervisor ve gestiones';
+  begin perform tomar(current_setting('test.g1')::bigint); raise exception 'FALLO supervisor tomó gestión';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  begin perform responder(current_setting('test.g1')::bigint, true, null); raise exception 'FALLO supervisor respondió gestión';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ begin assert (select count(*) from solicitudes where tipo = 'gestion') = 0, 'interventor ve gestiones'; end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000e1',true); set local role authenticated;
+do $$ declare r json; g1 bigint; g2 bigint; begin
+  assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'back office no ve gestiones';
+  select id into g1 from solicitudes where orden = '9600001'; select id into g2 from solicitudes where orden = '9600002';
+  r := tomar(g1); assert (r->>'ok')::boolean, 'back office no pudo tomar';
+  r := responder(g1, false, ''); assert (r->>'ok')::boolean, 'no rechazó gestión sin comentario';
+  r := responder(g2, true, null); assert (r->>'ok')::boolean;
+end $$; commit;
+do $$ begin
+  assert (select estado || '|' || comentario from solicitudes where orden = '9600001') = 'rechazada|El cliente atiende: realiza la instalación.', 'rechazo de gestión';
+  assert (select estado from solicitudes where orden = '9600002') = 'autorizada';
+end $$;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000a1',true); set local role authenticated;
+do $$ begin assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'admin no ve gestiones'; end $$; rollback;
+\echo OK gestion
+
 -- reiniciar_app (solo admin, con confirmación; conserva solo la cuenta del admin)
 insert into public.sin_autorizacion(fecha, orden, tipo) values ('2026-12-14','123456','sin_autorizacion');
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
@@ -335,7 +380,7 @@ do $$ begin
 end $$;
 do $$ declare r json; begin
   r := reiniciar_app('BORRAR TODO');
-  assert (r->>'solicitudes')::int >= 2 and (r->>'cuentas')::int = 5, 'conteos: ' || r::text;
+  assert (r->>'solicitudes')::int >= 2 and (r->>'cuentas')::int = 6, 'conteos: ' || r::text;
 end $$; commit;
 do $$ begin
   assert (select count(*) from public.usuarios) = 1 and (select rol from public.usuarios) = 'admin', 'no quedó solo el admin';

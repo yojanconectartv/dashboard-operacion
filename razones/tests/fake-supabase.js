@@ -1,6 +1,6 @@
 // Cliente Supabase falso para la prueba de pantallas (sin red).
 const rol = localStorage.getItem('fake_rol') || 'none';
-const ids = { tecnico: 't1', supervisor: 's1', admin: 'a1' };
+const ids = { tecnico: 't1', supervisor: 's1', admin: 'a1', backoffice: 'o1' };
 const uid = ids[rol];
 const ahora = Date.now();
 const db = {
@@ -8,13 +8,17 @@ const db = {
     { id: 'a1', cedula: '1110000001', nombre: 'Yojan Corsy', rol: 'admin', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
     { id: 's1', cedula: '1110000004', nombre: 'William Reina', rol: 'supervisor', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
     { id: 't1', cedula: '1110000002', nombre: 'Juan Andrés Salcedo', celular: '3001112255', rol: 'tecnico', estado: 'activo', supervisor_nombre: 'William Reina', creado_en: new Date(ahora - 9e7).toISOString() },
+    { id: 'o1', cedula: '1110000008', nombre: 'Lina Back', rol: 'backoffice', estado: 'activo', creado_en: new Date(ahora - 9e7).toISOString() },
     { id: 'p1', cedula: '1110000006', nombre: 'Pedro Pendiente', celular: '300', rol: 'backoffice', estado: 'pendiente', creado_en: new Date(ahora - 6e5).toISOString() },
   ],
   solicitudes: [
     { id: 1, tecnico_id: 't1', cuenta: '57699323', orden: '9509421', motivo: 'PROBLEMAS RED EXTERNA / ODN / HFC', detalle: 'Caja NAP sin puertos', foto_path: 't1/a.jpg', soporte_path: 't1/b.jpg', soporte_tipo: 'imagen', estado: 'pendiente', creado_en: new Date(ahora - 24e4).toISOString() },
     { id: 2, tecnico_id: 't1', cuenta: '61408236', orden: '9468065', motivo: 'CLIENTE NO ATIENDE', estado: 'autorizada', respondido_por: 's1', respondido_en: new Date(ahora - 6e4).toISOString(), foto_path: 't1/c.jpg', soporte_path: 't1/d.m4a', soporte_tipo: 'audio', creado_en: new Date(ahora - 6e5).toISOString() },
+    { id: 5, tipo: 'gestion', tecnico_id: 't1', cuenta: '11112222', orden: '9600001', motivo: 'CLIENTE NO ATIENDE', detalle: 'No abre', foto_path: 't1/g.jpg', soporte_path: null, soporte_tipo: null, estado: 'pendiente', creado_en: new Date(ahora - 12e4).toISOString() },
   ],
 };
+// Imita las reglas de la base: las gestiones solo las ven el técnico dueño, back office y admin.
+if (!['backoffice', 'admin', 'tecnico'].includes(rol)) db.solicitudes = db.solicitudes.filter(x => x.tipo !== 'gestion');
 db.personas = db.usuarios.filter(u => u.estado === 'activo').map(({ id, nombre, rol }) => ({ id, nombre, rol }));
 window.__llamadas = [];
 function consulta(tabla) {
