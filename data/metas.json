@@ -67,44 +67,38 @@
  },
  {
   "mes": "2026-12",
-  "supervisor": "Alexander Pedraza",
-  "meta": 104151238,
-  "dias_habiles": 25
- },
- {
-  "mes": "2026-12",
-  "supervisor": "Darwin Suárez",
-  "meta": 94928891,
-  "dias_habiles": 25
- },
- {
-  "mes": "2026-12",
   "supervisor": "Edwar Lozano",
-  "meta": 112352808,
-  "dias_habiles": 25
- },
- {
-  "mes": "2026-12",
-  "supervisor": "Juan Pablo Forero",
-  "meta": 51888179,
-  "dias_habiles": 25
- },
- {
-  "mes": "2026-12",
-  "supervisor": "Oscar Pedrozo",
-  "meta": 105852882,
+  "meta": 138557003,
   "dias_habiles": 25
  },
  {
   "mes": "2026-12",
   "supervisor": "William Reina",
-  "meta": 91942790,
+  "meta": 124294035,
   "dias_habiles": 25
  },
  {
   "mes": "2026-12",
-  "supervisor": "Jeisson Rivas",
-  "meta": 107554525,
+  "supervisor": "Alexander Pedraza",
+  "meta": 132057076,
+  "dias_habiles": 25
+ },
+ {
+  "mes": "2026-12",
+  "supervisor": "Darwin Suárez",
+  "meta": 113917935,
+  "dias_habiles": 25
+ },
+ {
+  "mes": "2026-12",
+  "supervisor": "Juan Pablo Forero",
+  "meta": 73646966,
+  "dias_habiles": 25
+ },
+ {
+  "mes": "2026-12",
+  "supervisor": "Oscar Pedrozo",
+  "meta": 141521760,
   "dias_habiles": 25
  }
 ]
