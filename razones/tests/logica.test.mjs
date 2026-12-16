@@ -39,3 +39,11 @@ test('hace', () => {
   assert.equal(hace('2026-12-14T10:00:00-05:00', ahora), 'ayer');
 });
 test('hace sin fecha devuelve vacío', () => assert.equal(hace(null), ''));
+test('esNavidad: del 1 de diciembre al 6 de enero', async () => {
+  const { esNavidad } = await import('../js/logica.js');
+  assert.equal(esNavidad(new Date('2026-12-15T12:00:00-05:00')), true);
+  assert.equal(esNavidad(new Date('2026-12-01T00:30:00-05:00')), true);
+  assert.equal(esNavidad(new Date('2027-01-06T23:00:00-05:00')), true);
+  assert.equal(esNavidad(new Date('2027-01-07T08:00:00-05:00')), false);
+  assert.equal(esNavidad(new Date('2026-11-30T23:00:00-05:00')), false);
+});

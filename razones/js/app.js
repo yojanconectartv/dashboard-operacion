@@ -1,5 +1,6 @@
 import { pantallaInicial } from './rutas.js';
 import { cabecera, pintar, esc, mensajeError } from './ui.js';
+import { esNavidad } from './logica.js';
 
 let S; // módulo de sesión (se carga aparte para mostrar error si no hay internet)
 
@@ -93,4 +94,7 @@ function pantallaBloqueado(perfil) {
 
 export async function salirYVolver() { await S.salir(); iniciar(); }
 
-if (typeof document !== 'undefined') iniciar();
+if (typeof document !== 'undefined') {
+  document.body.classList.toggle('navidad', esNavidad());
+  iniciar();
+}

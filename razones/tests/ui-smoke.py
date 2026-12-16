@@ -24,6 +24,8 @@ async def main():
                 await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol}')")
                 await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
                 await pg.screenshot(path=f'{OUT}/{rol}-1.png')
+                assert await pg.evaluate("document.body.classList.contains('navidad')") == (await pg.evaluate("(()=>{const m=new Date().getMonth();const d=new Date().getDate();return m===11||(m===0&&d<=6)})()")), 'clase navidad'
+                ok_gorro = await pg.evaluate("fetch('gorro.svg').then(r=>r.ok)"); assert ok_gorro, 'falta gorro.svg'
                 txt = await pg.inner_text('body')
                 if rol == 'none':
                     assert 'Entrar' in txt, txt

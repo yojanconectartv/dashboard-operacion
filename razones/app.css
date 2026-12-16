@@ -70,3 +70,23 @@ textarea{height:72px;padding:10px 12px;resize:none}
   .btn { max-width: 760px; }
   .tarjeta .btn, .fila2 .btn { max-width: none; }
 }
+
+/* Navidad (se activa sola del 1 de diciembre al 6 de enero) */
+.navidad .cab { overflow: visible; padding-bottom: 26px; }
+.navidad .cab::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(circle, #fff 0 1.4px, transparent 2px), radial-gradient(circle, #fff 0 1px, transparent 1.6px);
+  background-size: 46px 38px, 29px 31px; background-position: 7px 5px, 21px 17px; }
+.navidad .cab::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 14px; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 70%, #FF4D4D 0 4px, transparent 4.6px) 0 0 / 54px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #FFD24A 0 4px, transparent 4.6px) 18px 0 / 54px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #3FD07A 0 4px, transparent 4.6px) 36px 0 / 54px 14px repeat-x,
+    linear-gradient(#5B6577, #5B6577) 0 7px / 100% 1.5px no-repeat; }
+.navidad .cab .logo { overflow: visible; top: 22px; }
+.navidad .cab { padding-top: 24px; min-height: 92px; }
+.navidad .cab .logo::before { content: ""; position: absolute; width: 40px; height: 35px; top: -19px; left: -13px;
+  transform: rotate(-18deg); background: url(gorro.svg) no-repeat center / contain; z-index: 1; }
+.navidad .tarjeta { border-top: 4px solid transparent;
+  border-image: repeating-linear-gradient(45deg, #C8102E 0 7px, #fff 7px 12px, #1E7F4F 12px 19px, #fff 19px 24px) 4; }
+.navidad .tarjeta.activa { border-width: 4px; }
+.navidad .btn.pri { box-shadow: 0 0 0 2px #fff inset, 0 2px 0 #1E7F4F; }

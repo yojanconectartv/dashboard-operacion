@@ -43,3 +43,9 @@ export function planDeReduccion(ancho, alto, max = 1024) {
   const escala = Math.min(1, max / Math.max(ancho, alto));
   return { ancho: Math.round(ancho * escala), alto: Math.round(alto * escala) };
 }
+
+// Temporada navideña (hora de Colombia): del 1 de diciembre al 6 de enero.
+export function esNavidad(fecha = new Date()) {
+  const [m, d] = fecha.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }).split('-').slice(1).map(Number);
+  return m === 12 || (m === 1 && d <= 6);
+}
