@@ -335,8 +335,35 @@ def _tipo_obs(x):
     return str(x).split('(')[0].strip() or 'Otra'
 
 
-def resumen_gestion(path, fecha, supervisores):
-    """Lo que gestionó cada supervisor desde el envío anterior, sus pendientes de hoy y cómo va el archivo."""
+def _correos(wb):
+    """Fechas en que salió el correo de avance a Nicolás (hoja 'Correos')."""
+    if 'Correos' not in wb.sheetnames: return [CORREO_INICIAL]
+    return sorted({_fecha(v) for (v,) in wb['Correos'].iter_rows(min_row=2, values_only=True) if v is not None})
+
+
+def toca_correo(path, fecha):
+    """El correo a Nicolás sale cada CADA_CORREO días desde el último; si ese día es domingo o festivo (no hay corrida),
+    sale en la siguiente corrida. Devuelve (sale_hoy, fecha del último correo)."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    ant = [c for c in _correos(wb) if c < fecha]
+    ult = max(ant, default=None)
+    hoy_ya = fecha in _correos(wb)
+    return hoy_ya or ult is None or (fecha - ult).days >= CADA_CORREO, ult
+
+
+def registrar_correo(path, fecha):
+    """Anota en la hoja 'Correos' que hoy sale el correo de avance."""
+    wb = openpyxl.load_workbook(path)
+    e = _hoja(wb, 'Correos', ['Fecha'])
+    for f0 in ([CORREO_INICIAL] if e.max_row == 1 else []) + [fecha]:
+        if f0 not in {_fecha(v) for (v,) in e.iter_rows(min_row=2, values_only=True)}:
+            e.append([f0]); e.cell(e.max_row, 1).number_format = 'yyyy-mm-dd'
+    wb.save(path)
+
+
+def resumen_gestion(path, fecha, supervisores, desde=None):
+    """Lo que gestionó cada supervisor desde `desde` (sin incluirlo; por defecto el envío anterior) hasta hoy,
+    sus pendientes de hoy y cómo va el archivo."""
     wb = openpyxl.load_workbook(path, read_only=True)
     wp = wb['Potenciales'] if 'Potenciales' in wb.sheetnames else wb.worksheets[0]
     filas = list(wp.iter_rows(values_only=True))
@@ -351,13 +378,16 @@ def resumen_gestion(path, fecha, supervisores):
     d['Fecha asignación'] = d['Fecha asignación'].map(_fecha)
     vacia = lambda x: x is None or (isinstance(x, float) and pd.isna(x)) or not str(x).strip()
     pend = d.Supervisor.notna() & d['Observación del supervisor'].map(vacia) & (d.Estado != COMPLETADO)
-    out = {'fecha': fecha, 'desde': max([e for e in envios if e < fecha], default=None), 'sup': {},
+    if desde is None: desde = max([e for e in envios if e < fecha], default=None)
+    dias = [e for e in envios if (desde is None or e > desde) and e <= fecha]   # envíos del periodo
+    out = {'fecha': fecha, 'desde': desde, 'dias': dias, 'sup': {},
            'libres': int((d.Supervisor.isna() & (d.Estado != COMPLETADO)).sum()), 'migradas': int((d.Estado == COMPLETADO).sum()),
            'total': len(d), 'gestionadas_total': len(g)}
     for s in supervisores:
-        hoy = g[(g.Supervisor == s) & (g['Envío'] == fecha)]
+        per = g[(g.Supervisor == s) & g['Envío'].isin(dias)]
         p = d[pend & (d.Supervisor == s)]
-        out['sup'][s] = {'gestionadas': len(hoy), 'detalle': hoy.Observación.map(_tipo_obs).value_counts().to_dict(),
+        out['sup'][s] = {'gestionadas': len(per), 'detalle': per.Observación.map(_tipo_obs).value_counts().to_dict(),
+                         'por_dia': {e: int((per['Envío'] == e).sum()) for e in dias},
                          'acumuladas': int((g.Supervisor == s).sum()), 'pendientes': len(p),
                          'recordatorio': bool(len(p)) and not (p['Fecha asignación'] == fecha).any()}
     return out
@@ -366,21 +396,25 @@ def resumen_gestion(path, fecha, supervisores):
 def correo_resumen(r):
     f, desde = r['fecha'], r['desde']
     fdia = lambda x: f'{DIAS[x.weekday()]} {x.day} de {MESES[x.month - 1]}'
+    corto = lambda x: f'{x.day} {MESES[x.month - 1][:3]}'
     asunto = f'Avance Brownfield asignadas - {fdia(f)}'
-    periodo = f'desde el envío del {fdia(desde)}' if desde else 'hasta hoy'
+    periodo = f'desde el correo del {fdia(desde)} hasta hoy' if desde else 'hasta hoy'
+    # Las gestiones que se ven en el envío de un día son las hechas el día hábil anterior.
+    th = 'style="background:#1f4e79;color:#fff;padding:4px 8px"'
+    cab_dias = ''.join(f'<th {th}>Vistas el {corto(e)}</th>' for e in r['dias'])
     filas = ''
     for s, v in r['sup'].items():
         det = ', '.join(f'{k}: {n}' for k, n in v['detalle'].items()) or '-'
-        filas += (f'<tr><td>{s}</td><td style="text-align:center">{v["gestionadas"]}</td><td>{det}</td>'
+        pd_ = ''.join(f'<td style="text-align:center">{v["por_dia"].get(e, 0)}</td>' for e in r['dias'])
+        filas += (f'<tr><td>{s}</td>{pd_}<td style="text-align:center"><b>{v["gestionadas"]}</b></td><td>{det}</td>'
                   f'<td style="text-align:center">{v["acumuladas"]}</td><td style="text-align:center">{v["pendientes"]}</td>'
                   f'<td style="text-align:center">{"Sí" if v["recordatorio"] else "No"}</td></tr>')
     tot = sum(v['gestionadas'] for v in r['sup'].values())
-    th = 'style="background:#1f4e79;color:#fff;padding:4px 8px"'
     html = (f'<p>Buenos días, Nicolás.</p><p>Este es el avance de las visitas Brownfield asignadas a los supervisores '
             f'({periodo}): <b>{tot} visitas gestionadas</b>.</p>'
             f'<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Calibri,Arial;font-size:13px">'
-            f'<tr><th {th}>Supervisor</th><th {th}>Gestionadas</th><th {th}>Resultado</th><th {th}>Acumulado</th>'
-            f'<th {th}>Pendientes hoy</th><th {th}>Se le recordó</th></tr>{filas}</table>'
+            f'<tr><th {th}>Supervisor</th>{cab_dias}<th {th}>Gestionadas en el periodo</th><th {th}>Resultado</th><th {th}>Acumulado</th>'
+            f'<th {th}>Pendientes hoy</th><th {th}>Se le recordó hoy</th></tr>{filas}</table>'
             f'<p>Gracias.</p><p>Yojan Corsy</p>')
     return asunto, html
 
@@ -429,8 +463,10 @@ CONTACTOS = {'Alexander Pedraza': 'ALEXANDER PEDRAZA MORA Mora', 'Darwin Suárez
              'Edwar Lozano': 'Lozano Duran EDWAR Fernando C', 'Juan Pablo Forero': 'Supervisor Juan Pablo C',
              'Oscar Pedrozo': 'Oscar Supervisor C', 'William Reina': 'William Reina Corporativo C'}
 
-# A quién se le envía cada mañana el resumen de la gestión.
+# A quién se le envía el resumen de la gestión, y cada cuántos días (si ese día es domingo o festivo, sale el siguiente hábil).
 CORREO_RESUMEN = 'nicolas.pulgarin@grupoconectar.co'
+CADA_CORREO = 3
+CORREO_INICIAL = dt.date(2026, 12, 16)   # último correo diario, antes de pasar a cada 3 días
 
 if __name__ == '__main__':
     # python3 -m tools.potenciales asignar <Potenciales.xlsx> <AAAA-MM-DD> <salida_mensajes.json> <enlace> <Seguimiento *.xlsx> ...
@@ -446,9 +482,14 @@ if __name__ == '__main__':
                            actividades=actividades_de(seg))
     json.dump([{'supervisor': s, 'contacto_whatsapp': CONTACTOS[s], 'mensaje': m} for s, m in msgs.items()],
               open(salida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    r = resumen_gestion(archivo, dt.date.fromisoformat(fecha), list(CONTACTOS))
+    hoy = dt.date.fromisoformat(fecha)
+    enviar, ult = toca_correo(archivo, hoy)
+    if enviar: registrar_correo(archivo, hoy)
+    r = resumen_gestion(archivo, hoy, list(CONTACTOS), desde=ult)
     asunto, html = correo_resumen(r)
-    json.dump({'para': CORREO_RESUMEN, 'asunto': asunto, 'html': html,
-               'resumen': {s: {k: v for k, v in x.items()} for s, x in r['sup'].items()}, 'libres': r['libres']},
+    json.dump({'enviar': enviar, 'ultimo_correo': ult, 'proximo_correo': hoy + dt.timedelta(days=CADA_CORREO) if enviar else
+               ult + dt.timedelta(days=CADA_CORREO), 'para': CORREO_RESUMEN, 'asunto': asunto, 'html': html,
+               'resumen': {s: {k: ({str(a): b for a, b in v.items()} if k == 'por_dia' else v) for k, v in x.items()}
+                           for s, x in r['sup'].items()}, 'libres': r['libres']},
               open(salida.rsplit('.', 1)[0] + '_correo.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1, default=str)
-    print(len(msgs), 'mensajes')
+    print(len(msgs), 'mensajes;', 'correo hoy' if enviar else f'sin correo hoy (último {ult})')
