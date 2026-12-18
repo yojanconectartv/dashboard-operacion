@@ -1,14 +1,15 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261216a';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261216a';
-import { hace } from './logica.js?v=20261216a';
-import { RAZONES } from './razones.js?v=20261216a';
-import { ordenarCola, filtrar, respondidasDesde } from './cola.js?v=20261216a';
-import { salirYVolver } from './app.js?v=20261216a';
+import { sb } from './sesion.js?v=20261218a';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261218a';
+import { hace } from './logica.js?v=20261218a';
+import { RAZONES } from './razones.js?v=20261218a';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261218a';
+import { emparejarSupervisor } from './supervisores.js?v=20261218a';
+import { salirYVolver } from './app.js?v=20261218a';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
-let yo, extras, timer, gente = [], filas = [], abierta = null, busqueda = '', aviso = '', idsAntes = [];
+let yo, extras, timer, gente = [], filas = [], abierta = null, busqueda = '', aviso = '', idsAntes = [], filtroSup = 'todos';
 
 // extras: pestañas adicionales [{id, titulo, abrir()}] (Yojan agrega "Registros").
 export function iniciar(perfil, pestanasExtra = []) {
@@ -34,7 +35,9 @@ export function conectarPestanas(app) {
 export const volverACola = () => porAutorizar();
 
 async function cargarGente() {
-  const { data } = await sb.from('personas').select('id,nombre,rol');
+  let { data, error } = await sb.from('personas').select('id,nombre,rol,supervisor_nombre');
+  // Si la base aún no tiene el supervisor en "personas", seguir sin él (se ve "—").
+  if (error) ({ data } = await sb.from('personas').select('id,nombre,rol'));
   gente = data ?? [];
 }
 const persona = id => gente.find(p => p.id === id);
@@ -45,7 +48,8 @@ async function cargarCola() {
     .eq('estado', 'pendiente').order('creado_en').limit(200);
   if (error) throw error;
   if (data.some(s => !persona(s.tecnico_id) || (s.revisando_por && !persona(s.revisando_por)))) await cargarGente();
-  const nuevas = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', revisando_nombre: persona(s.revisando_por)?.nombre }));
+  const nuevas = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', supervisor: persona(s.tecnico_id)?.supervisor_nombre ?? null,
+    revisando_nombre: persona(s.revisando_por)?.nombre }));
   const salieron = respondidasDesde(idsAntes, nuevas).filter(id => id !== abierta?.id);
   if (idsAntes.length && salieron.length) {
     const { data: r } = await sb.from('solicitudes').select('orden,estado,respondido_por').in('id', salieron);
@@ -78,12 +82,23 @@ function pintarCola() {
   const h1 = document.querySelector('.cab h1'); if (h1) h1.textContent = `Por autorizar (${filas.length})`;
   document.getElementById('aviso').innerHTML = aviso ? `<div class="aviso verde">✓ ${esc(aviso)}</div>` : '';
   const vis = filtrar(filas, busqueda);
-  lista.innerHTML = vis.length ? vis.map(f => f.id === abierta?.id ? detalle(f) : `
+  const nombres = [...new Set(vis.map(f => f.supervisor || 'Sin supervisor'))];
+  const mio = yo.rol === 'supervisor' ? emparejarSupervisor(yo.nombre, nombres) : null;
+  const grupos = agruparPorSupervisor(vis, mio);
+  if (filtroSup !== 'todos' && !grupos.some(g => g.supervisor === filtroSup)) filtroSup = 'todos';
+  const tarjeta = f => f.id === abierta?.id ? detalle(f) : `
     <div class="tarjeta" data-abrir="${f.id}" role="button" tabindex="0"><div class="entre">
-      <div><div class="tit">Orden ${esc(f.orden)}${f.tipo === 'gestion' ? ' <span class="chip pend">Gestión</span>' : ''}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
-      ${f.revisa ? `<span class="chip pend">La revisa ${esc(f.revisa)}</span>` : ''}</div></div>`).join('')
+      <div><div class="tit">Orden ${esc(f.orden)}${f.tipo === 'gestion' ? ' <span class="chip pend">Gestión</span>' : ''}</div>
+        <div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div><div class="meta">Supervisor: ${esc(f.supervisor ?? '—')}</div></div>
+      ${f.revisa ? `<span class="chip pend">La revisa ${esc(f.revisa)}</span>` : ''}</div></div>`;
+  const chips = grupos.length > 1 ? `<div class="pestanas filtro-sup">${[['todos', `Todos (${vis.length})`], ...grupos.map(g => [g.supervisor, `${g.supervisor} (${g.filas.length})`])]
+    .map(([k, t]) => `<button data-sup="${esc(k)}" class="${k === filtroSup ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '';
+  lista.innerHTML = vis.length ? chips + grupos.filter(g => filtroSup === 'todos' || g.supervisor === filtroSup).map(g => `
+      <section class="grupo"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
+        <div class="grupo-lista">${g.filas.map(tarjeta).join('')}</div></section>`).join('')
     : `<p class="vacio">${busqueda ? 'No hay pendientes con esa búsqueda.' : 'No hay solicitudes pendientes.'}</p>`;
   lista.onclick = async ev => {
+    const c = ev.target.closest('[data-sup]'); if (c) { filtroSup = c.dataset.sup; return pintarCola(); }
     const t = ev.target.closest('[data-abrir]'); if (t) return abrir(Number(t.dataset.abrir));
     const b = ev.target.closest('[data-resp]'); if (b) return responder(b.dataset.resp === 'si');
   };
@@ -181,7 +196,7 @@ async function historial() {
         .select('id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo')
         .gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
       if (error) throw error;
-      datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—' }));
+      datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', supervisor: persona(s.tecnico_id)?.supervisor_nombre ?? null }));
     }
     pintarH();
   } catch (e) { app.querySelector('#lista').innerHTML = `<div class="aviso amar">${esc(mensajeError(e))}</div>`; }
@@ -195,7 +210,7 @@ function tarjetaHist(s) {
   const g = s.tipo === 'gestion';
   const chip = s.estado === 'autorizada' ? '<span class="chip ok">Autorizada</span>' : s.estado === 'rechazada' ? `<span class="chip no">${g ? 'Cliente atiende' : 'Rechazada'}</span>` : '<span class="chip pend">Pendiente</span>';
   return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div>${chip}</div>
-    <div class="meta">Cuenta ${esc(s.cuenta)} · ${esc(s.tecnico)} · ${hace(s.creado_en)}</div><div>${esc(textoRazon(s.motivo))}</div>
+    <div class="meta">Cuenta ${esc(s.cuenta)} · ${esc(s.tecnico)} · ${hace(s.creado_en)}</div>${s.supervisor ? `<div class="meta">Supervisor: ${esc(s.supervisor)}</div>` : ''}<div>${esc(textoRazon(s.motivo))}</div>
     <div class="meta">${s.estado === 'pendiente' ? 'Sin responder' : `${s.estado === 'autorizada' ? 'Autorizó' : 'Rechazó'}: <b>${esc(p?.nombre ?? '—')}</b> (${esc(ROL[p?.rol] ?? '')}) · ${hace(s.respondido_en)}`}</div>
     ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}
     ${s.estado === 'autorizada' ? `<button class="btn plano" data-evidencia="${s.id}" style="align-self:flex-start;padding:4px 0">Ver evidencia</button>

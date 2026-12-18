@@ -102,9 +102,9 @@ create policy solicitudes_crear on public.solicitudes for insert with check (
   and (soporte_path like auth.uid()::text || '/%' or (tipo = 'gestion' and soporte_path is null))
 );
 
--- Personas: nombre y rol de usuarios activos, sin cédula ni celular, solo para usuarios activos.
+-- Personas: nombre, rol y supervisor (de los técnicos) de usuarios activos, sin cédula ni celular, solo para usuarios activos.
 create or replace view public.personas as
-  select id, nombre, rol from public.usuarios
+  select id, nombre, rol, supervisor_nombre from public.usuarios
   where estado = 'activo' and public.mi_rol() is not null;
 
 revoke all on public.usuarios, public.solicitudes, public.razones, public.config, public.personas from anon, authenticated;

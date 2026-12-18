@@ -56,6 +56,14 @@ textarea{height:72px;padding:10px 12px;resize:none}
 .tarjeta.opcion { border: 2px solid var(--borde); text-align: left; font: inherit; color: var(--osc); cursor: pointer; padding: 16px; }
 .tarjeta.opcion:hover { border-color: var(--rojo); }
 
+.grupo { display: flex; flex-direction: column; gap: 10px; }
+.grupo + .grupo { margin-top: 8px; }
+.grupo-sup { margin: 4px 0 0; font-size: 15px; font-weight: 700; color: var(--osc); border-bottom: 2px solid #E3E8EF; padding-bottom: 6px; }
+.grupo-sup span { font-weight: 500; color: var(--gris); }
+.grupo-lista { display: flex; flex-direction: column; gap: 10px; }
+.filtro-sup { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+.filtro-sup button { white-space: nowrap; }
+
 /* Computador: más ancho y en columnas. El celular queda igual. */
 @media (min-width: 900px) {
   #app { max-width: 1180px; }
@@ -64,7 +72,16 @@ textarea{height:72px;padding:10px 12px;resize:none}
   .cab .logo img { height: 44px; }
   .cuerpo { padding: 20px 28px; }
   #lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; align-items: start; }
-  #lista > .vacio, #lista > .aviso, #lista > .tarjeta.activa { grid-column: 1 / -1; }
+  #lista { align-content: start; }
+  #lista > .vacio, #lista > .aviso, #lista > .tarjeta.activa, #lista > .filtro-sup { grid-column: 1 / -1; }
+  /* Una columna por supervisor; el grupo con la solicitud abierta ocupa todo el ancho. */
+  #lista:has(> .grupo) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .grupo { background: #E9EDF3; border-radius: 14px; padding: 10px; }
+  .grupo + .grupo { margin-top: 0; }
+  .grupo:has(.tarjeta.activa) { grid-column: 1 / -1; }
+  .grupo:has(.tarjeta.activa) .grupo-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+  .grupo-lista > .tarjeta.activa { grid-column: 1 / -1; }
+  .filtro-sup { flex-wrap: wrap; }
   .tarjeta.activa .fotos a, .tarjeta.activa .fotos div { height: 260px; }
   .tarjeta.activa { max-width: 900px; }
   form.cuerpo, #vista, .cuerpo > .aviso, .cuerpo > label, .cuerpo > input[type=search] { max-width: 760px; }

@@ -198,6 +198,14 @@ do $$ begin
 end $$; rollback;
 \echo OK encargado_ve_todo_y_personas_sin_cedula
 
+-- personas_con_supervisor (el encargado ve el supervisor de cada técnico, sin cédula)
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin
+  assert (select supervisor_nombre from personas where id = '00000000-0000-0000-0000-0000000000f1') = 'William Reina', 'no muestra supervisor';
+  assert not exists (select 1 from information_schema.columns where table_name = 'personas' and column_name in ('cedula','celular')), 'personas expone cédula o celular';
+end $$; rollback;
+\echo OK personas_con_supervisor
+
 -- storage_carpeta_propia
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
 insert into storage.objects(bucket_id, name) values ('soportes','00000000-0000-0000-0000-0000000000f1/x.jpg');

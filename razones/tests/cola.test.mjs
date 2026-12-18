@@ -34,3 +34,15 @@ test('filtrar por orden o cuenta parcial', () => {
 test('respondidasDesde detecta las que salieron de la lista', () => {
   assert.deepEqual(respondidasDesde([1, 2, 3], [{ id: 2 }]), [1, 3]);
 });
+
+test('agruparPorSupervisor: grupos con conteo, el del supervisor que entra primero, sin supervisor al final', async () => {
+  const { agruparPorSupervisor } = await import('../js/cola.js');
+  const fs = [
+    { id: 1, supervisor: 'William Reina' }, { id: 2, supervisor: 'Darwin Suárez' }, { id: 3, supervisor: null },
+    { id: 4, supervisor: 'William Reina' }, { id: 5, supervisor: 'Alexander Pedraza' },
+  ];
+  assert.deepEqual(agruparPorSupervisor(fs).map(g => [g.supervisor, g.filas.map(f => f.id)]),
+    [['Alexander Pedraza', [5]], ['Darwin Suárez', [2]], ['William Reina', [1, 4]], ['Sin supervisor', [3]]]);
+  assert.deepEqual(agruparPorSupervisor(fs, 'William Reina').map(g => g.supervisor)[0], 'William Reina');
+  assert.deepEqual(agruparPorSupervisor([]), []);
+});

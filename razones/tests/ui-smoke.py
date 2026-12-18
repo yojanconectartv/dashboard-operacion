@@ -73,7 +73,7 @@ async def main():
                     ins = [c for c in await pg.evaluate('window.__llamadas') if c[0] == 'insert']
                     assert ins and ins[-1][2]['tipo'] == 'gestion' and ins[-1][2]['soporte_path'] is None, ins
                 if rol == 'backoffice':
-                    assert 'Orden 9600001' in txt and 'Por autorizar (2)' in txt, txt
+                    assert 'Orden 9600001' in txt and 'Por autorizar (3)' in txt, txt
                     await pg.click('[data-abrir="5"]'); await pg.wait_for_timeout(500)
                     t = await pg.inner_text('body'); assert 'Cliente atiende' in t and 'Autorizar razón' in t, t
                     await pg.screenshot(path=f'{OUT}/backoffice-gestion.png')
@@ -83,7 +83,14 @@ async def main():
                 if rol == 'supervisor':
                     assert 'Orden 9600001' not in txt
                 if rol in ('supervisor', 'admin'):
-                    assert 'Orden 9509421' in txt and f"Por autorizar ({1 if rol == 'supervisor' else 2})" in txt, txt
+                    assert 'Orden 9509421' in txt and f"Por autorizar ({2 if rol == 'supervisor' else 3})" in txt, txt
+                    grupos = await pg.locator('.grupo-sup').all_inner_texts()
+                    assert any('Darwin Suárez' in g for g in grupos) and any('William Reina' in g for g in grupos), grupos
+                    assert 'Supervisor: William Reina' in txt, 'la tarjeta no dice el supervisor'
+                    await pg.click('[data-sup="Darwin Suárez"]'); await pg.wait_for_timeout(200)
+                    t2 = await pg.inner_text('#lista'); assert 'Orden 9800001' in t2 and 'Orden 9509421' not in t2, t2
+                    await pg.screenshot(path=f'{OUT}/{rol}-filtro-sup.png')
+                    await pg.click('[data-sup="todos"]'); await pg.wait_for_timeout(200)
                     await pg.click('[data-abrir="1"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-detalle.png')
                     await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(200)

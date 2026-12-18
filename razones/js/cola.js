@@ -24,3 +24,19 @@ export function respondidasDesde(idsAntes, filasAhora) {
   const ahora = new Set(filasAhora.map(f => f.id));
   return idsAntes.filter(id => !ahora.has(id));
 }
+
+// Agrupa las filas por supervisor del técnico (orden alfabético, "Sin supervisor" al final).
+// Si quien mira es supervisor, su grupo va primero. Dentro de cada grupo se respeta el orden recibido.
+export function agruparPorSupervisor(filas, primero = null) {
+  const SIN = 'Sin supervisor';
+  const mapa = new Map();
+  for (const f of filas) {
+    const k = f.supervisor || SIN;
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(f);
+  }
+  const peso = k => (k === primero ? 0 : k === SIN ? 2 : 1);
+  return [...mapa.entries()]
+    .sort(([a], [b]) => peso(a) - peso(b) || a.localeCompare(b, 'es'))
+    .map(([supervisor, filas]) => ({ supervisor, filas }));
+}
