@@ -1,11 +1,11 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261218a';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261218a';
-import { hace } from './logica.js?v=20261218a';
-import { RAZONES } from './razones.js?v=20261218a';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261218a';
-import { emparejarSupervisor } from './supervisores.js?v=20261218a';
-import { salirYVolver } from './app.js?v=20261218a';
+import { sb } from './sesion.js?v=20261218b';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261218b';
+import { hace } from './logica.js?v=20261218b';
+import { RAZONES } from './razones.js?v=20261218b';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261218b';
+import { emparejarSupervisor } from './supervisores.js?v=20261218b';
+import { salirYVolver } from './app.js?v=20261218b';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -161,7 +161,7 @@ async function responder(autorizar) {
 function alertar(txt) { aviso = txt; const a = document.getElementById('aviso'); if (a) a.innerHTML = `<div class="aviso amar">${esc(txt)}</div>`; aviso = ''; }
 
 // ---- Historial "¿Quién autorizó?" ----
-let filtroHist = 'hoy', textoHist = '';
+let filtroHist = 'hoy', textoHist = '', filtroSupHist = 'todos';
 
 async function historial() {
   clearInterval(timer);
@@ -176,10 +176,22 @@ async function historial() {
   let datos = [];
   const pintarH = () => {
     const vis = filtrar(datos, textoHist);
-    app.querySelector('#lista').innerHTML = vis.length ? vis.map(tarjetaHist).join('') : '<p class="vacio">Sin resultados.</p>';
+    const lista = app.querySelector('#lista');
+    if (!vis.length) { lista.innerHTML = '<p class="vacio">Sin resultados.</p>'; return; }
+    if (filtroHist === 'sin') { lista.innerHTML = vis.map(tarjetaHist).join(''); return; }
+    // Agrupado por el supervisor del técnico (no por quien autorizó).
+    const mio = yo.rol === 'supervisor' ? emparejarSupervisor(yo.nombre, [...new Set(vis.map(f => f.supervisor || 'Sin supervisor'))]) : null;
+    const grupos = agruparPorSupervisor(vis, mio);
+    if (filtroSupHist !== 'todos' && !grupos.some(g => g.supervisor === filtroSupHist)) filtroSupHist = 'todos';
+    const chips = grupos.length > 1 ? `<div class="pestanas filtro-sup">${[['todos', `Todos (${vis.length})`], ...grupos.map(g => [g.supervisor, `${g.supervisor} (${g.filas.length})`])]
+      .map(([k, t]) => `<button data-sup="${esc(k)}" class="${k === filtroSupHist ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '';
+    lista.innerHTML = chips + grupos.filter(g => filtroSupHist === 'todos' || g.supervisor === filtroSupHist).map(g => `
+      <section class="grupo"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
+        <div class="grupo-lista">${g.filas.map(tarjetaHist).join('')}</div></section>`).join('');
   };
   app.querySelector('#q').oninput = ev => { textoHist = ev.target.value; pintarH(); };
   app.querySelector('#lista').onclick = ev => {
+    const c = ev.target.closest('[data-sup]'); if (c) { filtroSupHist = c.dataset.sup; return pintarH(); }
     const b = ev.target.closest('[data-evidencia]'); if (!b) return;
     const s = datos.find(x => String(x.id) === b.dataset.evidencia); if (s) verEvidencia(b, s);
   };

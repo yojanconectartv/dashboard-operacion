@@ -100,6 +100,11 @@ async def main():
                     await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-hist.png')
                     assert 'Autorizó' in await pg.inner_text('body')
+                    gh = await pg.locator('#lista .grupo-sup').all_inner_texts()
+                    assert any('William Reina' in g for g in gh) and any('Darwin Suárez' in g for g in gh), f'historial sin grupos: {gh}'
+                    await pg.click('[data-sup="Darwin Suárez"]'); await pg.wait_for_timeout(200)
+                    th = await pg.inner_text('#lista'); assert 'Orden 9800001' in th and 'Orden 9468065' not in th, th
+                    await pg.click('[data-sup="todos"]'); await pg.wait_for_timeout(200)
                     await pg.click('[data-evidencia="2"]'); await pg.wait_for_timeout(500)
                     ev = pg.locator('[data-caja-evidencia="2"]')
                     assert await ev.locator('a').count() == 2 and 'Escuchar grabación' in await ev.inner_text(), await ev.inner_html()

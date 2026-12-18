@@ -78,7 +78,7 @@ textarea{height:72px;padding:10px 12px;resize:none}
   #lista:has(> .grupo) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
   .grupo { background: #E9EDF3; border-radius: 14px; padding: 10px; }
   .grupo + .grupo { margin-top: 0; }
-  .grupo:has(.tarjeta.activa) { grid-column: 1 / -1; }
+  .grupo:has(.tarjeta.activa), .grupo:has([data-caja-evidencia]:not(:empty)) { grid-column: 1 / -1; }
   .grupo:has(.tarjeta.activa) .grupo-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
   .grupo-lista > .tarjeta.activa { grid-column: 1 / -1; }
   .filtro-sup { flex-wrap: wrap; }
