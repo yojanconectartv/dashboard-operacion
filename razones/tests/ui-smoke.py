@@ -3,6 +3,10 @@ import asyncio, subprocess, sys, os, time
 from playwright.async_api import async_playwright
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAKE = open(os.path.join(RAIZ, 'tests', 'fake-supabase.js')).read()
+SHEETJS = open('/tmp/sj/node_modules/xlsx/xlsx.mjs').read() if os.path.exists('/tmp/sj/node_modules/xlsx/xlsx.mjs') else None
+def ruta_cdn(r):
+    if 'xlsx' in r.request.url and SHEETJS: return r.fulfill(body=SHEETJS, content_type='application/javascript')
+    return r.fulfill(body=FAKE, content_type='application/javascript')
 OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp/razones-ui'
 import base64
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAOklEQVR4Xu3QQQ0AMAzDwK6Uwp/BQE0j4Xx8BCz53GQathH9DGNcjXE1xtUYV2NcjXE1xtUYV2Nqqx+p0QFuI2293gAAAABJRU5ErkJggg==')
@@ -21,7 +25,7 @@ async def main():
                 errores = []
                 pg.on('pageerror', lambda e: errores.append(str(e)))
                 pg.on('console', lambda m: errores.append(m.text) if m.type == 'error' and 'fonts' not in m.text else None)
-                await pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(body=FAKE, content_type='application/javascript'))
+                await pg.route('https://cdn.jsdelivr.net/**', ruta_cdn)
                 await pg.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
                 await pg.add_init_script(f"localStorage.setItem('fake_rol', '{rol.split('-')[0]}')")
                 await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(700)
@@ -112,7 +116,15 @@ async def main():
                     assert 'ya no está guardada' in await pg.locator('[data-caja-evidencia="7"]').inner_text()
                     await pg.screenshot(path=f'{OUT}/{rol}-evidencia.png')
                     await pg.click('[data-f="sin"]'); await pg.wait_for_timeout(400)
-                    assert 'todavía no tiene datos' in await pg.inner_text('body')
+                    t = await pg.inner_text('#lista'); assert '2 órdenes' in t and 'Descargar Excel' in t and 'Orden 9512345' not in t, t
+                    await pg.screenshot(path=f'{OUT}/{rol}-sin.png')
+                    async with pg.expect_download() as dl:
+                        await pg.click('#excel')
+                    d = await dl.value; ruta = f'{OUT}/{rol}-sin.xlsx'; await d.save_as(ruta)
+                    assert d.suggested_filename.endswith('.xlsx'), d.suggested_filename
+                    import openpyxl
+                    ws = openpyxl.load_workbook(ruta).active
+                    assert ws['A1'].value == 'Fecha' and ws['B2'].value == '9512346' and ws.max_row == 3, [c.value for c in ws[2]]
                 if rol == 'admin':
                     await pg.click('[data-tab="reg"]'); await pg.wait_for_timeout(500)
                     t = await pg.inner_text('body'); assert 'Pedro Pendiente' in t and 'Pendientes (1)' in t, t

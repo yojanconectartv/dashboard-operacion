@@ -1,11 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261218b';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261218b';
-import { hace } from './logica.js?v=20261218b';
-import { RAZONES } from './razones.js?v=20261218b';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261218b';
-import { emparejarSupervisor } from './supervisores.js?v=20261218b';
-import { salirYVolver } from './app.js?v=20261218b';
+import { sb } from './sesion.js?v=20261218c';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261218c';
+import { hace } from './logica.js?v=20261218c';
+import { RAZONES } from './razones.js?v=20261218c';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261218c';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261218c';
+import { emparejarSupervisor } from './supervisores.js?v=20261218c';
+import { salirYVolver } from './app.js?v=20261218c';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -177,8 +178,9 @@ async function historial() {
   const pintarH = () => {
     const vis = filtrar(datos, textoHist);
     const lista = app.querySelector('#lista');
+    if (filtroHist === 'sin') return pintarSinAutorizar(lista, datos);
     if (!vis.length) { lista.innerHTML = '<p class="vacio">Sin resultados.</p>'; return; }
-    if (filtroHist === 'sin') { lista.innerHTML = vis.map(tarjetaHist).join(''); return; }
+    if (filtroHist === 'sin') return pintarSinAutorizar(lista, datos);
     // Agrupado por el supervisor del técnico (no por quien autorizó).
     const mio = yo.rol === 'supervisor' ? emparejarSupervisor(yo.nombre, [...new Set(vis.map(f => f.supervisor || 'Sin supervisor'))]) : null;
     const grupos = agruparPorSupervisor(vis, mio);
@@ -198,7 +200,7 @@ async function historial() {
   try {
     await cargarGente();
     if (filtroHist === 'sin') {
-      const { data, error } = await sb.from('sin_autorizacion').select('*').order('fecha', { ascending: false }).limit(200);
+      const { data, error } = await sb.from('sin_autorizacion').select('fecha,orden,tecnico,motivo_ofs,motivo_app,tipo').order('fecha', { ascending: false }).limit(10000);
       if (error) throw new Error('El cruce con OFS todavía no tiene datos.');
       datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));
     } else {
@@ -212,6 +214,29 @@ async function historial() {
     }
     pintarH();
   } catch (e) { app.querySelector('#lista').innerHTML = `<div class="aviso amar">${esc(mensajeError(e))}</div>`; }
+}
+
+// "Sin autorizar en OFS": resumen y descarga en Excel (sin lista en pantalla).
+function pintarSinAutorizar(lista, filas) {
+  const r = resumenSinAutorizar(filas);
+  document.getElementById('q').style.display = 'none';
+  if (!r.total) { lista.innerHTML = '<p class="vacio">El cruce con OFS todavía no tiene órdenes sin autorización.</p>'; return; }
+  lista.innerHTML = `<div class="tarjeta" style="grid-column:1/-1;max-width:760px">
+      <div class="tit">${r.total} órdenes razonadas en OFS sin autorización correcta</div>
+      <div class="meta">Del ${esc(r.desde)} al ${esc(r.hasta)} · cruce diario de OFS contra la app</div>
+      <div>· Razonadas sin autorización: <b>${r.sin}</b></div>
+      <div>· Rechazadas en la app y razonadas igual: <b>${r.rechazada}</b></div>
+      <div>· Razón distinta a la autorizada: <b>${r.distinta}</b></div>
+      <button class="btn ok" id="excel">Descargar Excel</button></div>`;
+  lista.querySelector('#excel').onclick = async ev => {
+    const b = ev.target; b.disabled = true; b.textContent = 'Preparando…';
+    try {
+      const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+      await descargarExcel(tablaSinAutorizar(filas), `Sin autorizar en OFS ${hoy}.xlsx`);
+      b.textContent = 'Descargar Excel';
+    } catch (e) { b.textContent = 'No se pudo descargar: ' + mensajeError(e); }
+    b.disabled = false;
+  };
 }
 
 function tarjetaHist(s) {
