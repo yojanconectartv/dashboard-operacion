@@ -145,7 +145,16 @@ async def main():
                     for tab in ['cola', 'hist', 'reg', 'salir']:
                         assert await pg.locator(f'[data-tab="{tab}"]').count() == 1, f'falta pestaña {tab} en Registros'
                     await pg.screenshot(path=f'{OUT}/admin-reg.png')
+                    assert await pg.locator('#lista .tarjeta.compacta').count() >= 1, 'registros no compactos'
                     await pg.click('[data-v="act"]'); await pg.wait_for_timeout(400)
+                    gr = await pg.locator('#lista .grupo-sup').all_inner_texts()
+                    assert any('Encargados' in g for g in gr) and any('William Reina' in g for g in gr) and any('Darwin Suárez' in g for g in gr), gr
+                    assert await pg.locator('[data-clave]').first.is_hidden(), 'las opciones deben estar ocultas'
+                    await pg.click('[data-sup="Darwin Suárez"]'); await pg.wait_for_timeout(200)
+                    tr = await pg.inner_text('#lista'); assert 'Pedro Ríos' in tr and 'Juan Andrés Salcedo' not in tr, tr
+                    await pg.click('[data-sup="todos"]'); await pg.wait_for_timeout(200)
+                    await pg.screenshot(path=f'{OUT}/admin-reg-act.png')
+                    await pg.locator('[data-opciones]').first.click(); await pg.wait_for_timeout(200)
                     pg.on('dialog', lambda d: errores.append('usó ventana del navegador: ' + d.message))
                     await pg.click('[data-clave]'); await pg.wait_for_timeout(200)
                     await pg.fill('[data-nueva-clave]', 'abc'); await pg.click('[data-guardar-clave]'); await pg.wait_for_timeout(200)

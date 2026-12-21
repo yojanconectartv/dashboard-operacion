@@ -68,6 +68,15 @@ textarea{height:72px;padding:10px 12px;resize:none}
 .tarjeta.compacta .tit { font-size: 14px; }
 .volver-lista { align-self: flex-start; width: auto; padding: 0 0 4px; font-size: 14px; }
 
+.tarjeta.compacta .acciones { display: flex; flex-direction: column; gap: 6px; }
+.tarjeta.compacta .acciones[hidden] { display: none; }
+.tarjeta.compacta .err { margin: 0; }
+.tarjeta.compacta .err:empty { display: none; }
+.tarjeta.compacta .opciones { align-self: flex-start; width: auto; padding: 0; font-size: 13px; height: auto; }
+.rol-mini { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+.rol-mini select { height: 34px; font-size: 14px; }
+.fila2.mini .btn { height: 36px; font-size: 14px; }
+
 /* Computador: más ancho y en columnas. El celular queda igual. */
 @media (min-width: 900px) {
   #app { max-width: 1180px; }

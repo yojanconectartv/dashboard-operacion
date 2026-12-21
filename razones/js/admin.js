@@ -1,14 +1,15 @@
 // Pantalla de Yojan: aprobar registros, cambiar rol, desactivar y cambiar contraseña.
 // Yojan también usa las pantallas de encargado (pestaña extra "Registros").
-import { sb } from './sesion.js?v=20261221b';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221b';
-import { hace } from './logica.js?v=20261221b';
-import * as encargado from './encargado.js?v=20261221b';
-import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261221b';
+import { sb } from './sesion.js?v=20261221d';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221d';
+import { hace } from './logica.js?v=20261221d';
+import * as encargado from './encargado.js?v=20261221d';
+import { agruparPorSupervisor } from './cola.js?v=20261221d';
+import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261221d';
 
 const ROLES = [['tecnico', 'Técnico'], ['supervisor', 'Supervisor'], ['interventor', 'Interventor'], ['backoffice', 'Back office']];
 const nombreRol = r => (ROLES.find(x => x[0] === r) ?? [r, 'Administrador'])[1];
-let yo, vista = 'pend';
+let yo, vista = 'pend', filtroSupReg = 'todos';
 
 export function iniciar(perfil) {
   yo = perfil;
@@ -44,23 +45,37 @@ async function registros() {
     .map(([k, t]) => `<button data-v="${k}" class="${k === vista ? 'on' : ''}">${t}</button>`).join('');
   app.querySelector('#vis').onclick = ev => { if (ev.target.dataset.v) { vista = ev.target.dataset.v; registros(); } };
   const lista = { pend, act, otros }[vista];
-  app.querySelector('#lista').innerHTML = lista.length ? lista.map(u => `
-    <div class="tarjeta" data-id="${u.id}">
+  // Técnicos agrupados por su supervisor; supervisores, interventores y back office en "Encargados".
+  const conGrupo = lista.map(u => ({ ...u, supervisor: u.rol === 'tecnico' ? (u.supervisor_nombre ?? nombre(u.supervisor_id) ?? null) : 'Encargados' }));
+  const grupos = agruparPorSupervisor(conGrupo, 'Encargados');
+  if (filtroSupReg !== 'todos' && !grupos.some(g => g.supervisor === filtroSupReg)) filtroSupReg = 'todos';
+  const tarjeta = u => `
+    <div class="tarjeta compacta" data-id="${u.id}">
       <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}</span></div>
       <div class="meta">${[`C.C. ${esc(u.cedula)}`, esc(u.celular ?? ''), hace(u.creado_en)].filter(Boolean).join(' · ')}</div>
-      ${u.supervisor_nombre || u.supervisor_id ? `<div class="meta">Supervisor: ${esc(u.supervisor_nombre ?? nombre(u.supervisor_id) ?? '—')}</div>` : ''}
-      <label>Rol<select data-rol>${ROLES.map(([v, t]) => `<option value="${v}" ${v === u.rol ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <div class="fila2">${u.estado === 'activo'
-        ? '<button class="btn sec" data-acc="inactivo">Desactivar</button><button class="btn ok" data-acc="activo">Guardar rol</button>'
-        : u.estado === 'pendiente'
-          ? '<button class="btn sec" data-acc="rechazado">Rechazar</button><button class="btn ok" data-acc="activo">Aprobar</button>'
-          : '<span></span><button class="btn ok" data-acc="activo">Reactivar</button>'}</div>
-      ${u.estado === 'activo' ? `<button class="btn plano" data-clave>Cambiar contraseña</button>
-        <div class="fila2" data-caja-clave style="display:none"><input type="text" data-nueva-clave placeholder="Nueva contraseña (mín. 6)" autocomplete="off">
-          <button class="btn ok" data-guardar-clave>Guardar</button></div>` : ''}
-      <p class="err"></p></div>`).join('') : '<p class="vacio">No hay registros aquí.</p>';
+      ${u.estado === 'pendiente' ? '' : '<button class="btn plano opciones" data-opciones>Opciones</button>'}
+      <div class="acciones" ${u.estado === 'pendiente' ? '' : 'hidden'}>
+        <label class="rol-mini">Rol<select data-rol>${ROLES.map(([v, t]) => `<option value="${v}" ${v === u.rol ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <div class="fila2 mini">${u.estado === 'activo'
+          ? '<button class="btn sec" data-acc="inactivo">Desactivar</button><button class="btn ok" data-acc="activo">Guardar rol</button>'
+          : u.estado === 'pendiente'
+            ? '<button class="btn sec" data-acc="rechazado">Rechazar</button><button class="btn ok" data-acc="activo">Aprobar</button>'
+            : '<span></span><button class="btn ok" data-acc="activo">Reactivar</button>'}</div>
+        ${u.estado === 'activo' ? `<button class="btn plano" data-clave>Cambiar contraseña</button>
+          <div class="fila2" data-caja-clave style="display:none"><input type="text" data-nueva-clave placeholder="Nueva contraseña (mín. 6)" autocomplete="off">
+            <button class="btn ok" data-guardar-clave>Guardar</button></div>` : ''}
+      </div>
+      <p class="err"></p></div>`;
+  const chips = grupos.length > 1 ? `<div class="pestanas filtro-sup">${[['todos', `Todos (${lista.length})`], ...grupos.map(g => [g.supervisor, `${g.supervisor} (${g.filas.length})`])]
+    .map(([k, t]) => `<button data-sup="${esc(k)}" class="${k === filtroSupReg ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '';
+  app.querySelector('#lista').innerHTML = lista.length ? chips + grupos.filter(g => filtroSupReg === 'todos' || g.supervisor === filtroSupReg).map(g => `
+      <section class="grupo"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
+        <div class="grupo-lista">${g.filas.map(tarjeta).join('')}</div></section>`).join('')
+    : '<p class="vacio">No hay registros aquí.</p>';
   app.querySelector('#lista').onclick = async ev => {
+    const c = ev.target.closest('[data-sup]'); if (c) { filtroSupReg = c.dataset.sup; return registros(); }
     const t = ev.target.closest('.tarjeta'); if (!t) return;
+    if ('opciones' in ev.target.dataset) { const acc = t.querySelector('.acciones'); acc.hidden = !acc.hidden; ev.target.textContent = acc.hidden ? 'Opciones' : 'Ocultar opciones'; return; }
     const err = t.querySelector('.err'); err.style.color = '';
     if (ev.target.dataset.acc) {
       const { error } = await sb.rpc('aprobar_registro', { p_usuario: t.dataset.id, p_estado: ev.target.dataset.acc, p_rol: t.querySelector('[data-rol]').value });
