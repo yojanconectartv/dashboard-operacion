@@ -53,7 +53,10 @@ create table if not exists public.solicitudes(
   comentario text,
   creado_en timestamptz not null default now()
 );
-create unique index if not exists solicitudes_orden_viva on public.solicitudes(orden) where estado <> 'rechazada';
+-- Una misma orden puede pedirse varias veces (otro día, otro técnico). Solo se evita el envío doble:
+-- el mismo técnico no puede tener dos solicitudes pendientes de la misma orden.
+drop index if exists public.solicitudes_orden_viva;
+create unique index if not exists solicitudes_orden_pendiente on public.solicitudes(orden, tecnico_id) where estado = 'pendiente';
 create index if not exists solicitudes_estado on public.solicitudes(estado, creado_en);
 alter table public.solicitudes enable row level security;
 -- Tipo: 'razon' (con foto y captura/grabación; la ven todos los encargados) o 'gestion' (solo foto; solo back office).

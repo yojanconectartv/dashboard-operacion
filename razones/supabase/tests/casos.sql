@@ -123,14 +123,21 @@ do $$ begin
 end $$; rollback;
 \echo OK motivo_fuera_de_lista_falla
 
--- orden_duplicada
+-- orden_repetida: otro técnico (u otro día) sí puede pedir la misma orden; el mismo técnico no puede duplicarla mientras esté pendiente
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f2',true); set local role authenticated;
+insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+  values ('61408236','9468065','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f2/a.jpg','00000000-0000-0000-0000-0000000000f2/b.jpg','imagen');
+rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
+insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
+  values ('61408236','9468099','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/c.jpg','00000000-0000-0000-0000-0000000000f1/d.jpg','imagen');
 do $$ begin
   insert into solicitudes(cuenta, orden, motivo, foto_path, soporte_path, soporte_tipo)
-    values ('61408236','9468065','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f2/a.jpg','00000000-0000-0000-0000-0000000000f2/b.jpg','imagen');
-  raise exception 'FALLO orden repetida';
-exception when others then if sqlerrm like 'FALLO%' then raise; end if; end $$; rollback;
-\echo OK orden_duplicada
+    values ('61408236','9468099','CLIENTE NO ATIENDE','00000000-0000-0000-0000-0000000000f1/e.jpg','00000000-0000-0000-0000-0000000000f1/f.jpg','imagen');
+  raise exception 'FALLO duplicada pendiente del mismo técnico';
+exception when others then if sqlerrm like 'FALLO%' then raise; end if; end $$;
+rollback;
+\echo OK orden_repetida
 
 -- tomar_y_expira_5_min
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
