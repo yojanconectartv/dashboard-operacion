@@ -1,10 +1,10 @@
 // Pantallas del técnico: mis solicitudes, nueva solicitud y escoger razón.
-import { sb } from './sesion.js?v=20261221a';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221a';
-import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221a';
-import { RAZONES } from './razones.js?v=20261221a';
-import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221a';
-import { salirYVolver } from './app.js?v=20261221a';
+import { sb } from './sesion.js?v=20261221b';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221b';
+import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221b';
+import { RAZONES } from './razones.js?v=20261221b';
+import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221b';
+import { salirYVolver } from './app.js?v=20261221b';
 
 let yo, borrador, timer;
 const ROL_TXT = { tecnico: 'técnico', supervisor: 'supervisor', interventor: 'interventor', backoffice: 'back office', admin: 'administrador' };

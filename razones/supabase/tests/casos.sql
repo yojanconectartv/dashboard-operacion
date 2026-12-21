@@ -158,6 +158,27 @@ do $$ declare r json; begin
 end $$; rollback;
 \echo OK tomar_y_expira_5_min
 
+-- soltar: quien la tenía abierta la libera; nadie más puede soltarla
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ declare r json; i bigint; begin
+  select id into i from solicitudes where orden='9468065';
+  r := tomar(i); assert (r->>'ok')::boolean, 'no tomó';
+  perform soltar(i);
+  assert (select revisando_por from solicitudes where id = i) is null, 'no soltó';
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ declare i bigint; begin
+  select id into i from solicitudes where orden='9468065';
+  perform tomar(i);
+end $$; commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ declare i bigint; begin
+  select id into i from solicitudes where orden='9468065';
+  perform soltar(i);
+  assert (select revisando_por from solicitudes where id = i) is not null, 'soltó la de otro';
+end $$; rollback;
+\echo OK soltar
+
 -- rechazo_sin_comentario_falla
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
 do $$ begin

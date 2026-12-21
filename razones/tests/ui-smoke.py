@@ -96,12 +96,26 @@ async def main():
                     await pg.screenshot(path=f'{OUT}/{rol}-filtro-sup.png')
                     await pg.click('[data-sup="todos"]'); await pg.wait_for_timeout(200)
                     await pg.click('[data-abrir="1"]'); await pg.wait_for_timeout(500)
+                    await pg.click('[data-cerrar]'); await pg.wait_for_timeout(300)
+                    assert await pg.locator('.tarjeta.activa').count() == 0, 'Volver no cerró la solicitud'
+                    assert any(c[1] == 'soltar' and c[2] == {'p_id': 1} for c in await pg.evaluate('window.__llamadas')), 'no la soltó'
+                    await pg.click('[data-abrir="1"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-detalle.png')
                     await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(200)
                     assert 'Escribe por qué' in await pg.inner_text('body')
                     await pg.click('[data-resp="si"]'); await pg.wait_for_timeout(500)
                     assert 'Autorizaste la orden 9509421' in await pg.inner_text('body')
                     await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(500)
+                    assert await pg.locator('[data-f="semana"]').count() == 0 and await pg.locator('[data-f="aut"]').count() == 1, 'pestañas del historial'
+                    await pg.click('[data-f="aut"]'); await pg.wait_for_timeout(500)
+                    ta = await pg.inner_text('#lista')
+                    assert 'Orden 9100001' in ta and 'autorizadas' in ta, 'Total autorizadas no trae las viejas: ' + ta[:300]
+                    assert 'Orden 9800001' not in ta, 'Total autorizadas trae pendientes'
+                    assert await pg.locator('#lista .tarjeta.compacta').count() >= 2, 'no es compacta'
+                    await pg.fill('#q', '9100001'); await pg.wait_for_timeout(200)
+                    assert 'Orden 9468065' not in await pg.inner_text('#lista'), 'el buscador no filtra en Total autorizadas'
+                    await pg.screenshot(path=f'{OUT}/{rol}-total.png')
+                    await pg.fill('#q', ''); await pg.click('[data-f="hoy"]'); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=f'{OUT}/{rol}-hist.png')
                     assert 'Autorizó' in await pg.inner_text('body')
                     gh = await pg.locator('#lista .grupo-sup').all_inner_texts()

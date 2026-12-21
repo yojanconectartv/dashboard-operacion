@@ -153,6 +153,13 @@ begin
     'revisando_por_nombre', nombre_de(v.revisando_por), 'respondido_por_nombre', nombre_de(v.respondido_por));
 end $$;
 
+-- Soltar: quien la abrió la cierra sin responder (botón "Volver"); queda libre para los demás.
+create or replace function public.soltar(p_id bigint) returns void
+language sql security definer set search_path = public as $$
+  update solicitudes set revisando_por = null, revisando_desde = null
+   where id = p_id and estado = 'pendiente' and revisando_por = auth.uid()
+$$;
+
 -- Responder: la primera respuesta vale; quién respondió lo pone la base.
 create or replace function public.responder(p_id bigint, p_autorizar boolean, p_comentario text) returns json
 language plpgsql security definer set search_path = public as $$
@@ -211,10 +218,10 @@ begin
      order by s.creado_en;
 end $$;
 
-revoke all on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
+revoke all on function public.registrar, public.tomar, public.soltar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.reporte_autorizaciones, public.mi_rol, public.es_encargado, public.es_admin,
   public.es_tecnico, public.nombre_de, public.es_backoffice, public.puede_ver from public, anon;
-grant execute on function public.registrar, public.tomar, public.responder, public.aprobar_registro,
+grant execute on function public.registrar, public.tomar, public.soltar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de,
   public.es_backoffice, public.puede_ver to authenticated;
 grant execute on function public.reporte_autorizaciones to anon, authenticated;

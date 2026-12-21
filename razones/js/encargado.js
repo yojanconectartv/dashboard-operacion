@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261221a';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221a';
-import { hace } from './logica.js?v=20261221a';
-import { RAZONES } from './razones.js?v=20261221a';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261221a';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221a';
-import { emparejarSupervisor } from './supervisores.js?v=20261221a';
-import { salirYVolver } from './app.js?v=20261221a';
+import { sb } from './sesion.js?v=20261221b';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221b';
+import { hace } from './logica.js?v=20261221b';
+import { RAZONES } from './razones.js?v=20261221b';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261221b';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221b';
+import { emparejarSupervisor } from './supervisores.js?v=20261221b';
+import { salirYVolver } from './app.js?v=20261221b';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -101,6 +101,7 @@ function pintarCola() {
   lista.onclick = async ev => {
     const c = ev.target.closest('[data-sup]'); if (c) { filtroSup = c.dataset.sup; return pintarCola(); }
     const t = ev.target.closest('[data-abrir]'); if (t) return abrir(Number(t.dataset.abrir));
+    if (ev.target.closest('[data-cerrar]')) return cerrar();
     const b = ev.target.closest('[data-resp]'); if (b) return responder(b.dataset.resp === 'si');
   };
 }
@@ -111,6 +112,7 @@ function detalle(f) {
     ? `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener">▶ Escuchar grabación</a>`
     : `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.soporteUrl ?? '')})">Captura WhatsApp</a>`;
   return `<div class="tarjeta activa">
+    <button class="btn plano volver-lista" data-cerrar>‹ Volver a la lista</button>
     <div class="entre"><div><div class="tit">Orden ${esc(f.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
       <span class="chip no">La estás revisando</span></div>
     <div class="fila2" style="font-size:13px"><div><div class="meta">Cuenta</div><b>${esc(f.cuenta)}</b></div>
@@ -125,7 +127,14 @@ function detalle(f) {
       : '<button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button>'}</div></div>`;
 }
 
+// Cierra la solicitud abierta sin responder y la deja libre para los demás.
+async function cerrar() {
+  const id = abierta?.id; abierta = null; pintarCola();
+  if (id) { await sb.rpc('soltar', { p_id: id }); try { await cargarCola(); pintarCola(); } catch { /* reintenta */ } }
+}
+
 async function abrir(id) {
+  if (abierta && abierta.id !== id) sb.rpc('soltar', { p_id: abierta.id });
   aviso = '';
   const { data: r, error } = await sb.rpc('tomar', { p_id: id });
   if (error) { aviso = ''; alertar(mensajeError(error)); return; }
@@ -169,7 +178,7 @@ async function historial() {
   const app = pintar(`${cabecera({ sub: 'Historial de razones', titulo: '¿Quién autorizó?' })}
     <div class="cuerpo">${pestanas('hist')}
       <input type="search" id="q" placeholder="Buscar por orden, cuenta o técnico" value="${esc(textoHist)}">
-      <div class="pestanas" id="filt">${[['hoy', 'Hoy'], ['semana', 'Esta semana'], ['sin', 'Sin autorizar en OFS']]
+      <div class="pestanas" id="filt">${[['hoy', 'Hoy'], ['aut', 'Total autorizadas'], ['sin', 'Sin autorizar en OFS']]
         .map(([k, t]) => `<button data-f="${k}" class="${k === filtroHist ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
   conectarPestanas(app);
@@ -187,9 +196,11 @@ async function historial() {
     if (filtroSupHist !== 'todos' && !grupos.some(g => g.supervisor === filtroSupHist)) filtroSupHist = 'todos';
     const chips = grupos.length > 1 ? `<div class="pestanas filtro-sup">${[['todos', `Todos (${vis.length})`], ...grupos.map(g => [g.supervisor, `${g.supervisor} (${g.filas.length})`])]
       .map(([k, t]) => `<button data-sup="${esc(k)}" class="${k === filtroSupHist ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '';
-    lista.innerHTML = chips + grupos.filter(g => filtroSupHist === 'todos' || g.supervisor === filtroSupHist).map(g => `
+    const pinta = filtroHist === 'aut' ? tarjetaCompacta : tarjetaHist;
+    const total = filtroHist === 'aut' ? `<p class="meta" style="grid-column:1/-1;margin:0">${vis.length} autorizadas${textoHist ? ' con esa búsqueda' : ' en total'}</p>` : '';
+    lista.innerHTML = total + chips + grupos.filter(g => filtroSupHist === 'todos' || g.supervisor === filtroSupHist).map(g => `
       <section class="grupo"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
-        <div class="grupo-lista">${g.filas.map(tarjetaHist).join('')}</div></section>`).join('');
+        <div class="grupo-lista">${g.filas.map(pinta).join('')}</div></section>`).join('');
   };
   app.querySelector('#q').oninput = ev => { textoHist = ev.target.value; pintarH(); };
   app.querySelector('#lista').onclick = ev => {
@@ -204,11 +215,14 @@ async function historial() {
       if (error) throw new Error('El cruce con OFS todavía no tiene datos.');
       datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));
     } else {
-      const desde = new Date(); desde.setHours(0, 0, 0, 0);
-      if (filtroHist === 'semana') desde.setDate(desde.getDate() - ((desde.getDay() + 6) % 7));
-      const { data, error } = await sb.from('solicitudes')
-        .select('id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo')
-        .gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
+      const campos = 'id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo';
+      let consulta = sb.from('solicitudes').select(campos);
+      if (filtroHist === 'aut') consulta = consulta.eq('estado', 'autorizada').order('respondido_en', { ascending: false }).limit(5000);
+      else {
+        const desde = new Date(); desde.setHours(0, 0, 0, 0);
+        consulta = consulta.gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
+      }
+      const { data, error } = await consulta;
       if (error) throw error;
       datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', supervisor: persona(s.tecnico_id)?.supervisor_nombre ?? null }));
     }
@@ -252,6 +266,18 @@ function tarjetaHist(s) {
     ${s.comentario ? `<div class="meta">"${esc(s.comentario)}"</div>` : ''}
     ${s.estado === 'autorizada' ? `<button class="btn plano" data-evidencia="${s.id}" style="align-self:flex-start;padding:4px 0">Ver evidencia</button>
       <div data-caja-evidencia="${s.id}"></div>` : ''}</div>`;
+}
+
+// Fila resumida para "Total autorizadas".
+function tarjetaCompacta(s) {
+  const p = persona(s.respondido_por);
+  const fecha = s.respondido_en ? new Date(s.respondido_en).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  return `<div class="tarjeta compacta">
+    <div class="entre"><div class="tit">Orden ${esc(s.orden)}${s.tipo === 'gestion' ? ' <span class="chip pend">Gestión</span>' : ''}</div><span class="meta">${esc(fecha)}</span></div>
+    <div class="meta">${esc(s.tecnico)} · ${esc(textoRazon(s.motivo))}</div>
+    <div class="meta">Autorizó: <b>${esc(p?.nombre ?? '—')}</b>
+      <button class="btn plano" data-evidencia="${s.id}" style="display:inline;width:auto;padding:0 0 0 8px;font-size:13px">Ver evidencia</button></div>
+    <div data-caja-evidencia="${s.id}"></div></div>`;
 }
 
 // Evidencia de una razón autorizada: enlaces temporales (10 min). Los archivos se guardan 60 días.

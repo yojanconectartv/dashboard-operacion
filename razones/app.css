@@ -64,6 +64,10 @@ textarea{height:72px;padding:10px 12px;resize:none}
 .filtro-sup { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
 .filtro-sup button { white-space: nowrap; }
 
+.tarjeta.compacta { padding: 9px 12px; gap: 3px; }
+.tarjeta.compacta .tit { font-size: 14px; }
+.volver-lista { align-self: flex-start; width: auto; padding: 0 0 4px; font-size: 14px; }
+
 /* Computador: más ancho y en columnas. El celular queda igual. */
 @media (min-width: 900px) {
   #app { max-width: 1180px; }

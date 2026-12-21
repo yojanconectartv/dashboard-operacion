@@ -1,4 +1,4 @@
-import { RAZONES } from './razones.js?v=20261221a';
+import { RAZONES } from './razones.js?v=20261221b';
 
 const OFS = new Set(RAZONES.map(r => r.ofs));
 
