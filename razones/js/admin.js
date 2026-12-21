@@ -1,11 +1,11 @@
 // Pantalla de Yojan: aprobar registros, cambiar rol, desactivar y cambiar contraseña.
 // Yojan también usa las pantallas de encargado (pestaña extra "Registros").
-import { sb } from './sesion.js?v=20261221d';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221d';
-import { hace } from './logica.js?v=20261221d';
-import * as encargado from './encargado.js?v=20261221d';
-import { agruparPorSupervisor } from './cola.js?v=20261221d';
-import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261221d';
+import { sb } from './sesion.js?v=20261221e';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221e';
+import { hace } from './logica.js?v=20261221e';
+import * as encargado from './encargado.js?v=20261221e';
+import { agruparPorSupervisor } from './cola.js?v=20261221e';
+import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261221e';
 
 const ROLES = [['tecnico', 'Técnico'], ['supervisor', 'Supervisor'], ['interventor', 'Interventor'], ['backoffice', 'Back office']];
 const nombreRol = r => (ROLES.find(x => x[0] === r) ?? [r, 'Administrador'])[1];
@@ -29,7 +29,7 @@ async function registros() {
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
     <div class="cuerpo">${encargado.pestanas('reg')}
       <button class="btn sec" id="cambiarSup">Cambiar supervisores con archivo</button>
-      <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo" style="padding:0"><p class="vacio">Cargando…</p></div>
+      <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo tablero" style="padding:0"><p class="vacio">Cargando…</p></div>
       <button class="btn plano" id="reiniciar" style="margin-top:16px">Reiniciar la aplicación desde cero…</button></div>`);
   encargado.conectarPestanas(app);
   app.querySelector('#cambiarSup').onclick = () => cambiarSupervisores();
@@ -50,7 +50,7 @@ async function registros() {
   const grupos = agruparPorSupervisor(conGrupo, 'Encargados');
   if (filtroSupReg !== 'todos' && !grupos.some(g => g.supervisor === filtroSupReg)) filtroSupReg = 'todos';
   const tarjeta = u => `
-    <div class="tarjeta compacta" data-id="${u.id}">
+    <div class="tarjeta compacta mini" data-id="${u.id}">
       <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}</span></div>
       <div class="meta">${[`C.C. ${esc(u.cedula)}`, esc(u.celular ?? ''), hace(u.creado_en)].filter(Boolean).join(' · ')}</div>
       ${u.estado === 'pendiente' ? '' : '<button class="btn plano opciones" data-opciones>Opciones</button>'}

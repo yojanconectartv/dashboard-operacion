@@ -1,10 +1,10 @@
 // Pantallas del técnico: mis solicitudes, nueva solicitud y escoger razón.
-import { sb } from './sesion.js?v=20261221d';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221d';
-import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221d';
-import { RAZONES } from './razones.js?v=20261221d';
-import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221d';
-import { salirYVolver } from './app.js?v=20261221d';
+import { sb } from './sesion.js?v=20261221e';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221e';
+import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221e';
+import { RAZONES } from './razones.js?v=20261221e';
+import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221e';
+import { salirYVolver } from './app.js?v=20261221e';
 
 let yo, borrador, timer;
 const ROL_TXT = { tecnico: 'técnico', supervisor: 'supervisor', interventor: 'interventor', backoffice: 'back office', admin: 'administrador' };
@@ -36,8 +36,8 @@ async function misSolicitudes() {
         : s.estado === 'rechazada' ? `<span class="chip no">${g ? 'Realiza la instalación' : 'Rechazada'}</span>` : '<span class="chip pend">Pendiente</span>';
       const linea = s.estado === 'pendiente' ? (g ? 'Esperando la gestión del back office' : 'Esperando a un encargado')
         : `${s.estado === 'autorizada' ? 'Autorizó' : g ? 'Gestionó' : 'Rechazó'}: ${esc(p?.nombre ?? '—')} (${esc(ROL_TXT[p?.rol] ?? p?.rol ?? '')}) · ${hace(s.respondido_en)}`;
-      return `<div class="tarjeta"><div class="entre"><div class="tit">Orden ${esc(s.orden)}${g ? ' <span class="chip pend" style="margin-left:6px">Gestión</span>' : ''}</div>${chip}</div>
-        <div class="meta">Cuenta ${esc(s.cuenta)} · ${hace(s.creado_en)}</div><div>${esc(textoRazon(s.motivo))}</div>
+      return `<div class="tarjeta mini"><div class="entre"><div class="tit">Orden ${esc(s.orden)}${g ? ' <span class="chip pend" style="margin-left:6px">Gestión</span>' : ''}</div>${chip}</div>
+        <div class="meta">Cuenta ${esc(s.cuenta)} · ${hace(s.creado_en)}</div><div class="razon">${esc(textoRazon(s.motivo))}</div>
         <div class="meta">${linea}</div>${s.comentario ? `<div class="aviso rojo">${esc(s.comentario)}</div>` : ''}</div>`;
     }).join('') : '<p class="vacio">Aún no has enviado solicitudes.</p>';
   };

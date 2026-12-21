@@ -104,6 +104,33 @@ textarea{height:72px;padding:10px 12px;resize:none}
   .tarjeta .btn, .fila2 .btn { max-width: none; }
 }
 
+/* Tablero por supervisor (Por autorizar y ¿Quién autorizó?): tarjetas pequeñas para mucho volumen. */
+.tablero .grupo, .tablero .grupo-lista { gap: 6px; }
+.tarjeta.mini { padding: 7px 10px; gap: 2px; border-radius: 8px; flex-shrink: 0; line-height: 1.3; }
+.tarjeta.mini .tit { font-size: 13px; }
+.tarjeta.mini .razon { font-size: 13px; }
+.tarjeta.mini .meta { font-size: 12px; overflow-wrap: anywhere; }
+.tarjeta.mini .junto { white-space: nowrap; }
+.tarjeta.mini .chip { font-size: 11px; padding: 1px 7px; }
+.tarjeta.mini .pie-mini { align-items: flex-end; }
+.tarjeta.mini [data-evidencia] { width: auto; flex-shrink: 0; padding: 6px 0 2px 8px; font-size: 12px; white-space: nowrap; }
+.tarjeta.mini .aviso { padding: 5px 8px; font-size: 12px; }
+.tarjeta.mini[data-abrir] { cursor: pointer; }
+@media (min-width: 900px) {
+  #app:has(.tablero) { max-width: 1680px; }
+  #lista.tablero { gap: 10px; }
+  #lista.tablero:has(> .grupo) { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .tablero .grupo { padding: 8px; border-radius: 10px; min-width: 0; }
+  .tablero .grupo-sup { margin: 0; font-size: 14px; padding-bottom: 5px; }
+  /* Cada supervisor baja por su cuenta, así todos quedan a la vista. */
+  .tablero .grupo-lista { max-height: 70vh; overflow-y: auto; scrollbar-width: thin; }
+  /* Un solo supervisor, una solicitud abierta o una evidencia abierta: todo el ancho, en varias columnas. */
+  .tablero .grupo:only-of-type { grid-column: 1 / -1; }
+  .tablero .grupo:is(:only-of-type, :has(.tarjeta.activa), :has([data-caja-evidencia]:not(:empty))) .grupo-lista {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); align-items: start; max-height: none; overflow: visible; }
+  .tablero .tarjeta:has([data-caja-evidencia]:not(:empty)) { grid-column: span 2; }
+}
+
 /* Navidad (se activa sola del 1 de diciembre al 6 de enero) */
 .navidad .cab { overflow: visible; padding-bottom: 26px; }
 .navidad .cab::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55;
@@ -127,4 +154,5 @@ body.navidad #app::before { content: ""; display: block; position: sticky; top: 
 .navidad .tarjeta { border-top: 4px solid transparent;
   border-image: repeating-linear-gradient(45deg, #C8102E 0 7px, #fff 7px 12px, #1E7F4F 12px 19px, #fff 19px 24px) 4; }
 .navidad .tarjeta.activa { border-width: 4px; }
+.navidad .tarjeta.mini { border-top-width: 2px; }
 .navidad .btn.pri { box-shadow: 0 0 0 2px #fff inset, 0 2px 0 #1E7F4F; }
