@@ -1,4 +1,5 @@
 // Razones No Done activas en OFS (A_NotDoneCode) habilitadas por Yojan el 2026-12-15.
+// El 2026-12-21 pidió agregar "Cliente ya no desea el servicio" (también está en la tabla razones de Supabase).
 // "ofs" es el texto exacto de OFS; "texto" es lo que ve el usuario.
 export const RAZONES = [
  {
@@ -12,6 +13,10 @@ export const RAZONES = [
  {
   "ofs": "CLIENTE RECIBE PERO NO PUEDE ATENDER",
   "texto": "Cliente recibe pero no puede atender"
+ },
+ {
+  "ofs": "CLIENTE YA NO DESEA EL SERVICIO",
+  "texto": "Cliente ya no desea el servicio"
  },
  {
   "ofs": "DIRECCION Y/O DATOS ERRADOS",
@@ -102,3 +107,10 @@ export const RAZONES = [
   "texto": "Venta devuelta al asesor"
  }
 ];
+
+// Solo se ofrecen las que la base acepta. Si no se pudo consultar la base, se ofrecen todas.
+export function razonesDisponibles(filasBase) {
+  if (!filasBase?.length) return RAZONES;
+  const activas = new Set(filasBase.map(r => r.ofs));
+  return RAZONES.filter(r => activas.has(r.ofs));
+}

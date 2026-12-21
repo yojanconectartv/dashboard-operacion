@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261221e';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221e';
-import { hace } from './logica.js?v=20261221e';
-import { RAZONES } from './razones.js?v=20261221e';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor } from './cola.js?v=20261221e';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221e';
-import { emparejarSupervisor } from './supervisores.js?v=20261221e';
-import { salirYVolver } from './app.js?v=20261221e';
+import { sb } from './sesion.js?v=20261221f';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221f';
+import { hace } from './logica.js?v=20261221f';
+import { RAZONES } from './razones.js?v=20261221f';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261221f';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221f';
+import { emparejarSupervisor } from './supervisores.js?v=20261221f';
+import { salirYVolver } from './app.js?v=20261221f';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -44,10 +44,9 @@ async function cargarGente() {
 const persona = id => gente.find(p => p.id === id);
 
 async function cargarCola() {
-  const { data, error } = await sb.from('solicitudes')
+  const data = await traerTodas((a, b) => sb.from('solicitudes')
     .select('id,tipo,tecnico_id,cuenta,orden,motivo,detalle,foto_path,soporte_path,soporte_tipo,revisando_por,revisando_desde,creado_en')
-    .eq('estado', 'pendiente').order('creado_en').limit(200);
-  if (error) throw error;
+    .eq('estado', 'pendiente').order('creado_en').order('id').range(a, b));
   if (data.some(s => !persona(s.tecnico_id) || (s.revisando_por && !persona(s.revisando_por)))) await cargarGente();
   const nuevas = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', supervisor: persona(s.tecnico_id)?.supervisor_nombre ?? null,
     revisando_nombre: persona(s.revisando_por)?.nombre }));
@@ -214,19 +213,17 @@ async function historial() {
   try {
     await cargarGente();
     if (filtroHist === 'sin') {
-      const { data, error } = await sb.from('sin_autorizacion').select('fecha,orden,tecnico,motivo_ofs,motivo_app,tipo').order('fecha', { ascending: false }).limit(10000);
-      if (error) throw new Error('El cruce con OFS todavía no tiene datos.');
+      const data = await traerTodas((a, b) => sb.from('sin_autorizacion').select('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo')
+        .order('fecha', { ascending: false }).order('id').range(a, b)).catch(() => { throw new Error('El cruce con OFS todavía no tiene datos.'); });
       datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));
     } else {
       const campos = 'id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo';
-      let consulta = sb.from('solicitudes').select(campos);
-      if (filtroHist === 'aut') consulta = consulta.eq('estado', 'autorizada').order('respondido_en', { ascending: false }).limit(5000);
-      else {
-        const desde = new Date(); desde.setHours(0, 0, 0, 0);
-        consulta = consulta.gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false }).limit(500);
-      }
-      const { data, error } = await consulta;
-      if (error) throw error;
+      const desde = new Date(); desde.setHours(0, 0, 0, 0);
+      const data = await traerTodas((a, b) => {
+        const q = sb.from('solicitudes').select(campos);
+        return (filtroHist === 'aut' ? q.eq('estado', 'autorizada').order('respondido_en', { ascending: false })
+          : q.gte('creado_en', desde.toISOString()).order('creado_en', { ascending: false })).order('id').range(a, b);
+      });
       datos = data.map(s => ({ ...s, tecnico: persona(s.tecnico_id)?.nombre ?? '—', supervisor: persona(s.tecnico_id)?.supervisor_nombre ?? null }));
     }
     pintarH();

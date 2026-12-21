@@ -46,3 +46,13 @@ test('agruparPorSupervisor: grupos con conteo, el del supervisor que entra prime
   assert.deepEqual(agruparPorSupervisor(fs, 'William Reina').map(g => g.supervisor)[0], 'William Reina');
   assert.deepEqual(agruparPorSupervisor([]), []);
 });
+
+test('traerTodas: pide tandas hasta el final y no repite filas', async () => {
+  const { traerTodas } = await import('../js/cola.js');
+  const base = Array.from({ length: 2350 }, (_, i) => ({ id: i }));
+  const pedidos = [];
+  const r = await traerTodas(async (a, b) => { pedidos.push([a, b]); return { data: base.slice(Math.max(0, a - 1), b + 1), error: null }; });
+  assert.deepEqual(r, base);
+  assert.deepEqual(pedidos, [[0, 999], [1000, 1999], [2000, 2999]]);
+  await assert.rejects(traerTodas(async () => ({ data: null, error: new Error('x') })), /x/);
+});

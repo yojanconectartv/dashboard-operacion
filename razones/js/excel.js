@@ -1,5 +1,5 @@
 // Excel de "Sin autorizar en OFS" (cruce diario de OFS contra la app).
-import { RAZONES } from './razones.js?v=20261221e';
+import { RAZONES } from './razones.js?v=20261221f';
 
 const texto = ofs => (ofs ? RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs : '');
 const fecha = iso => (iso ? iso.split('-').reverse().join('/') : null);

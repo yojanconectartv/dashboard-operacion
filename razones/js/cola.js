@@ -40,3 +40,15 @@ export function agruparPorSupervisor(filas, primero = null) {
     .sort(([a], [b]) => peso(a) - peso(b) || a.localeCompare(b, 'es'))
     .map(([supervisor, filas]) => ({ supervisor, filas }));
 }
+
+// Supabase entrega máximo 1.000 filas por consulta: se piden tandas hasta traerlas todas.
+// pagina(desde, hasta) debe devolver la consulta con un orden fijo y .range(desde, hasta).
+export async function traerTodas(pagina, tanda = 1000) {
+  const porId = new Map(); // si algo cambia entre tandas, una fila podría venir repetida
+  for (let desde = 0; ; desde += tanda) {
+    const { data, error } = await pagina(desde, desde + tanda - 1);
+    if (error) throw error;
+    data.forEach(f => porId.set(f.id, f));
+    if (data.length < tanda) return [...porId.values()];
+  }
+}

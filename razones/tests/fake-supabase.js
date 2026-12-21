@@ -22,8 +22,8 @@ const db = {
   ],
 };
 db.sin_autorizacion = ['backoffice', 'admin', 'supervisor'].includes(rol) ? [
-  { fecha: '2026-12-17', orden: '9512345', tecnico: 'CARLOS PEREZ', motivo_ofs: 'CLIENTE NO ATIENDE', motivo_app: null, tipo: 'sin_autorizacion' },
-  { fecha: '2026-12-18', orden: '9512346', tecnico: 'ANA DIAZ', motivo_ofs: 'PERMISOS DE ADMINISTRACION', motivo_app: 'CLIENTE NO ATIENDE', tipo: 'razon_distinta' },
+  { id: 1, fecha: '2026-12-17', orden: '9512345', tecnico: 'CARLOS PEREZ', motivo_ofs: 'CLIENTE NO ATIENDE', motivo_app: null, tipo: 'sin_autorizacion' },
+  { id: 2, fecha: '2026-12-18', orden: '9512346', tecnico: 'ANA DIAZ', motivo_ofs: 'PERMISOS DE ADMINISTRACION', motivo_app: 'CLIENTE NO ATIENDE', tipo: 'razon_distinta' },
 ] : [];
 // Imita las reglas de la base: las gestiones solo las ven el técnico dueño, back office y admin.
 if (!['backoffice', 'admin', 'tecnico'].includes(rol)) db.solicitudes = db.solicitudes.filter(x => x.tipo !== 'gestion');
@@ -34,6 +34,7 @@ function consulta(tabla) {
   if (!db[tabla]) err = { message: 'relation does not exist' };
   const q = {
     select() { return q; }, order() { return q; }, limit() { return q; },
+    range(a, b) { filas = filas.slice(a, b + 1); return q; },
     eq(c, v) { filas = filas.filter(f => f[c] === v); return q; },
     neq(c, v) { filas = filas.filter(f => f[c] !== v); return q; },
     gte(c, v) { filas = filas.filter(f => f[c] >= v); return q; },

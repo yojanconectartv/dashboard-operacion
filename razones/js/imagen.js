@@ -1,5 +1,5 @@
 // Reducción de fotos en el celular y validación del soporte.
-import { planDeReduccion } from './logica.js?v=20261221e';
+import { planDeReduccion } from './logica.js?v=20261221f';
 
 export const MAX_FOTO = 150000;     // bytes por imagen subida
 export const MAX_AUDIO = 2 * 1024 * 1024;

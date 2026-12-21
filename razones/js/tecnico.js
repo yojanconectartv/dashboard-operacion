@@ -1,10 +1,10 @@
 // Pantallas del técnico: mis solicitudes, nueva solicitud y escoger razón.
-import { sb } from './sesion.js?v=20261221e';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221e';
-import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221e';
-import { RAZONES } from './razones.js?v=20261221e';
-import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221e';
-import { salirYVolver } from './app.js?v=20261221e';
+import { sb } from './sesion.js?v=20261221f';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221f';
+import { validarSolicitud, limpiarOrden, hace } from './logica.js?v=20261221f';
+import { RAZONES, razonesDisponibles } from './razones.js?v=20261221f';
+import { reducirImagen, tipoSoporte, mimeAudio } from './imagen.js?v=20261221f';
+import { salirYVolver } from './app.js?v=20261221f';
 
 let yo, borrador, timer;
 const ROL_TXT = { tecnico: 'técnico', supervisor: 'supervisor', interventor: 'interventor', backoffice: 'back office', admin: 'administrador' };
@@ -142,8 +142,10 @@ async function enviar(b) {
   if (error) throw error;
 }
 
-function escogerRazon() {
-  const pintarLista = filtro => RAZONES
+async function escogerRazon() {
+  const { data } = await sb.from('razones').select('ofs').eq('activa', true);
+  const disponibles = razonesDisponibles(data);
+  const pintarLista = filtro => disponibles
     .filter(r => r.texto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
       .includes(filtro.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')))
     .map(r => `<button type="button" data-ofs="${esc(r.ofs)}" class="${r.ofs === borrador.motivo ? 'sel' : ''}"><span class="radio"></span><span>${esc(r.texto)}</span></button>`).join('');

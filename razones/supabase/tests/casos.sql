@@ -424,6 +424,6 @@ do $$ begin
   assert (select count(*) from public.solicitudes) = 0, 'quedaron solicitudes';
   assert (select count(*) from public.sin_autorizacion) = 0, 'quedó cruce';
   assert (select count(*) from storage.objects where bucket_id = 'soportes') = 0, 'quedaron archivos';
-  assert (select count(*) from public.razones) = 25 and (select count(*) from public.supervisores_ibague) = 8, 'borró configuración';
+  assert (select count(*) from public.razones) = 26 and (select count(*) from public.supervisores_ibague) = 8, 'borró configuración';
 end $$;
 \echo OK reiniciar_app
