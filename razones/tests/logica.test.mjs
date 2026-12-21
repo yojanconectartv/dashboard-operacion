@@ -19,8 +19,8 @@ test('validarSolicitud exige soportes y motivo OFS', () => {
   assert.ok(validarSolicitud({ ...ok, orden: 'abc' }).some(m => /orden/i.test(m)));
   assert.ok(validarSolicitud({ ...ok, cuenta: '' }).some(m => /cuenta/i.test(m)));
 });
-test('RAZONES tiene 26 y conserva texto OFS', () => {
-  assert.equal(RAZONES.length, 26);
+test('RAZONES tiene 25 y conserva texto OFS', () => {
+  assert.equal(RAZONES.length, 25);
   assert.ok(RAZONES.some(r => r.ofs === 'PROBLEMAS RED EXTERNA / ODN / HFC'));
   assert.ok(!RAZONES.some(r => /EXTENSA|ELITE|ALIADO/i.test(r.ofs)));
   const textos = RAZONES.map(r => r.texto);
@@ -58,8 +58,7 @@ test('mensajeError traduce la foto que no se puede leer', async () => {
   assert.match(mensajeError(new Error('The source image could not be decoded.')), /No pude leer esa foto/);
 });
 test('razonesDisponibles: solo las activas en la base; si no hay respuesta, todas', () => {
-  assert.ok(RAZONES.some(r => r.ofs === 'CLIENTE YA NO DESEA EL SERVICIO' && r.texto === 'Cliente ya no desea el servicio'));
   assert.deepEqual(razonesDisponibles([{ ofs: 'CLIENTE NO ATIENDE' }]).map(r => r.ofs), ['CLIENTE NO ATIENDE']);
-  assert.equal(razonesDisponibles(null).length, 26);
-  assert.equal(razonesDisponibles([]).length, 26);
+  assert.equal(razonesDisponibles(null).length, 25);
+  assert.equal(razonesDisponibles([]).length, 25);
 });

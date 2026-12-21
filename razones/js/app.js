@@ -1,21 +1,21 @@
-import { pantallaInicial } from './rutas.js?v=20261221f';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221f';
-import { esNavidad } from './logica.js?v=20261221f';
+import { pantallaInicial } from './rutas.js?v=20261221g';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221g';
+import { esNavidad } from './logica.js?v=20261221g';
 
 let S; // módulo de sesión (se carga aparte para mostrar error si no hay internet)
 
 export async function iniciar() {
   try {
-    S = await import('./sesion.js?v=20261221f');
+    S = await import('./sesion.js?v=20261221g');
     const { haySesion, perfil } = await S.perfil();
     const p = pantallaInicial(haySesion, perfil);
     if (p === 'entrar') return pantallaEntrar();
     if (p === 'registro') return pantallaRegistro();
     if (p === 'espera') return pantallaEspera(perfil);
     if (p === 'bloqueado') return pantallaBloqueado(perfil);
-    if (p === 'tecnico') return (await import('./tecnico.js?v=20261221f')).iniciar(perfil);
-    if (p === 'encargado') return (await import('./encargado.js?v=20261221f')).iniciar(perfil);
-    if (p === 'admin') return (await import('./admin.js?v=20261221f')).iniciar(perfil);
+    if (p === 'tecnico') return (await import('./tecnico.js?v=20261221g')).iniciar(perfil);
+    if (p === 'encargado') return (await import('./encargado.js?v=20261221g')).iniciar(perfil);
+    if (p === 'admin') return (await import('./admin.js?v=20261221g')).iniciar(perfil);
   } catch (e) {
     pintar(`${cabecera({ titulo: 'Razones No Done' })}<div class="cuerpo"><div class="aviso rojo">${esc(mensajeError(e))}</div>
       <button class="btn pri" onclick="location.reload()">Intentar de nuevo</button></div>`);

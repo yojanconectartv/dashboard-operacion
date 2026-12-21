@@ -270,7 +270,6 @@ insert into public.razones(ofs, texto) values
  ('CAMARA/SOLDADA O INUNDADA','Cámara/soldada o inundada'),
  ('CLIENTE NO ATIENDE','Cliente no atiende'),
  ('CLIENTE RECIBE PERO NO PUEDE ATENDER','Cliente recibe pero no puede atender'),
- ('CLIENTE YA NO DESEA EL SERVICIO','Cliente ya no desea el servicio'),
  ('DIRECCION Y/O DATOS ERRADOS','Dirección y/o datos errados'),
  ('DUCTOS INFRAESTRUCTURA PREDIO NO APTA','Ductos infraestructura predio no apta'),
  ('EQUIPOS CLIENTE NO APTOS/NO DISPONIBLES','Equipos cliente no aptos/no disponibles'),

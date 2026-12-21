@@ -56,7 +56,7 @@ async def main():
                     await pg.click('[data-tipo="razon"]'); await pg.wait_for_timeout(300)
                     assert await pg.is_disabled('#enviar')
                     await pg.click('#razon'); await pg.wait_for_timeout(300)
-                    n = await pg.locator('button[data-ofs]').count(); assert n == 26, n
+                    n = await pg.locator('button[data-ofs]').count(); assert n == 25, n
                     await pg.screenshot(path=f'{OUT}/tecnico-razon.png')
                     await pg.click('button[data-ofs="CLIENTE NO ATIENDE"]'); await pg.wait_for_timeout(300)
                     assert 'Cliente no atiende' in await pg.inner_text('body')

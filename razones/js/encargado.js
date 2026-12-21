@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261221f';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221f';
-import { hace } from './logica.js?v=20261221f';
-import { RAZONES } from './razones.js?v=20261221f';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261221f';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221f';
-import { emparejarSupervisor } from './supervisores.js?v=20261221f';
-import { salirYVolver } from './app.js?v=20261221f';
+import { sb } from './sesion.js?v=20261221g';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221g';
+import { hace } from './logica.js?v=20261221g';
+import { RAZONES } from './razones.js?v=20261221g';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261221g';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221g';
+import { emparejarSupervisor } from './supervisores.js?v=20261221g';
+import { salirYVolver } from './app.js?v=20261221g';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
