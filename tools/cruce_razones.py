@@ -6,7 +6,9 @@ Uso:
 - ofs_nodone.json: salida de ofsNoDoneDescargar (lista de {ot, recurso, razon, ok}).
 - autorizaciones.json: resultado de la función reporte_autorizaciones de la app
   (se descarga desde Chrome, porque este espacio no llega a supabase.co).
-- El Excel del mes (opcional) da el supervisor de cada técnico ese día (hoja Actividades).
+- El Excel del mes (opcional) da el supervisor de cada técnico ese día (hoja Actividades). Si no se
+  pasa, se busca "Seguimiento Operacion <Mes>.xlsx" en /mnt/user-data/outputs (el que la tarea de las
+  7:10 acaba de guardar) y luego en la copia traída de OneDrive.
 Imprime el resumen y escribe cruce_<fecha>.json con las filas para guardar_cruce.
 """
 import json
@@ -54,6 +56,19 @@ def supervisores_por_orden(excel, fecha):
             res["ordenes"][str(f[i_o]).split(".")[0].strip()] = sup
         res["tecnicos"][_plano(f[i_t])] = sup
     return res
+
+
+MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
+         "Octubre", "Noviembre", "Diciembre"]
+CARPETAS = [Path("/mnt/user-data/outputs"), Path("/mnt/user-data/uploads/OneDrive - CONECTAR TV SAS")]
+
+
+def excel_del_mes(fecha, carpetas=CARPETAS):
+    nombre = f"Seguimiento Operacion {MESES[int(fecha[5:7]) - 1]}.xlsx"
+    for c in carpetas:
+        if (Path(c) / nombre).exists():
+            return Path(c) / nombre
+    return None
 
 
 def cruzar(no_completados, autorizaciones):
@@ -114,7 +129,13 @@ def resumen(res):
 
 def main(argv):
     ofs_json, aut_json, fecha = argv[:3]
-    sup = supervisores_por_orden(argv[3], fecha) if len(argv) > 3 else None
+    excel = argv[3] if len(argv) > 3 else excel_del_mes(fecha)
+    sup = None
+    if excel:
+        try:
+            sup = supervisores_por_orden(excel, fecha)
+        except Exception as e:  # sin supervisor el cruce igual sirve
+            print(f"No pude leer supervisores de {excel}: {e}")
     res = cruzar(json.loads(Path(ofs_json).read_text()), json.loads(Path(aut_json).read_text()))
     salida = Path(aut_json).with_name(f"cruce_{fecha}.json")
     filas = filas_para_guardar(res, fecha, sup)

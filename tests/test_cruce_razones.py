@@ -97,3 +97,13 @@ def test_supervisor_del_tecnico_sale_del_excel_del_mes(tmp_path):
     assert _nombre("PEDROZO CORDOBA OSCAR ALBERTO") == "Oscar Pedrozo"
     assert _nombre("WILLIAM ROBERTO REINA BOHORQUEZ") == "William Reina"
     assert _nombre("NUEVO SUPERVISOR X") == "Nuevo Supervisor X"
+
+
+def test_busca_solo_el_excel_del_mes(tmp_path):
+    from tools.cruce_razones import excel_del_mes
+    (tmp_path / "b").mkdir(); (tmp_path / "a").mkdir()
+    (tmp_path / "b" / "Seguimiento Operacion Diciembre.xlsx").write_bytes(b"x")
+    assert excel_del_mes("2026-12-21", [tmp_path / "a", tmp_path / "b"]) == tmp_path / "b" / "Seguimiento Operacion Diciembre.xlsx"
+    (tmp_path / "a" / "Seguimiento Operacion Diciembre.xlsx").write_bytes(b"x")
+    assert excel_del_mes("2026-12-21", [tmp_path / "a", tmp_path / "b"]) == tmp_path / "a" / "Seguimiento Operacion Diciembre.xlsx"
+    assert excel_del_mes("2027-01-02", [tmp_path / "a"]) is None
