@@ -103,6 +103,12 @@ async def main():
                     await pg.screenshot(path=f'{OUT}/{rol}-detalle.png')
                     await pg.click('[data-resp="no"]'); await pg.wait_for_timeout(200)
                     assert 'Escribe por qué' in await pg.inner_text('body')
+                    # La cola se refresca cada 15 s: lo que se está escribiendo no se puede borrar.
+                    await pg.click('#coment'); await pg.keyboard.type('Cliente no estaba')
+                    await pg.evaluate("document.getElementById('q').dispatchEvent(new Event('input'))"); await pg.wait_for_timeout(200)
+                    await pg.keyboard.type(' en casa')
+                    v = await pg.evaluate("[document.getElementById('coment')?.value, document.activeElement?.id]")
+                    assert v == ['Cliente no estaba en casa', 'coment'], f'se borró el comentario al refrescar: {v}'
                     await pg.click('[data-resp="si"]'); await pg.wait_for_timeout(500)
                     assert 'Autorizaste la orden 9509421' in await pg.inner_text('body')
                     await pg.click('[data-tab="hist"]'); await pg.wait_for_timeout(500)

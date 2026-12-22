@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261222b';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222b';
-import { hace } from './logica.js?v=20261222b';
-import { RAZONES } from './razones.js?v=20261222b';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222b';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222b';
-import { emparejarSupervisor } from './supervisores.js?v=20261222b';
-import { salirYVolver } from './app.js?v=20261222b';
+import { sb } from './sesion.js?v=20261222c';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222c';
+import { hace } from './logica.js?v=20261222c';
+import { RAZONES } from './razones.js?v=20261222c';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222c';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222c';
+import { emparejarSupervisor } from './supervisores.js?v=20261222c';
+import { salirYVolver } from './app.js?v=20261222c';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -95,11 +95,21 @@ function pintarCola() {
     .map(([k, t]) => `<button data-sup="${esc(k)}" class="${k === filtroSup ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '';
   // La cola se repinta cada 15 s: cada columna conserva hasta dónde se había bajado.
   const bajado = new Map([...lista.querySelectorAll('[data-grupo]')].map(g => [g.dataset.grupo, g.querySelector('.grupo-lista').scrollTop]));
+  // ...y el comentario que se está escribiendo en la solicitud abierta no se pierde (ni el cursor).
+  const caja = document.getElementById('coment');
+  const escribiendo = caja && document.activeElement === caja ? [caja.selectionStart, caja.selectionEnd] : null;
+  if (caja && abierta) abierta.coment = caja.value;
   lista.innerHTML = vis.length ? chips + grupos.filter(g => filtroSup === 'todos' || g.supervisor === filtroSup).map(g => `
       <section class="grupo" data-grupo="${esc(g.supervisor)}"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
         <div class="grupo-lista">${g.filas.map(tarjeta).join('')}</div></section>`).join('')
     : `<p class="vacio">${busqueda ? 'No hay pendientes con esa búsqueda.' : 'No hay solicitudes pendientes.'}</p>`;
   lista.querySelectorAll('[data-grupo]').forEach(g => { g.querySelector('.grupo-lista').scrollTop = bajado.get(g.dataset.grupo) ?? 0; });
+  const nueva = document.getElementById('coment');
+  if (nueva && abierta) {
+    nueva.value = abierta.coment ?? '';
+    nueva.oninput = () => { abierta.coment = nueva.value; };
+    if (escribiendo) { nueva.focus({ preventScroll: true }); nueva.setSelectionRange(...escribiendo); }
+  }
   lista.onclick = async ev => {
     const c = ev.target.closest('[data-sup]'); if (c) { filtroSup = c.dataset.sup; return pintarCola(); }
     const t = ev.target.closest('[data-abrir]'); if (t) return abrir(Number(t.dataset.abrir));
