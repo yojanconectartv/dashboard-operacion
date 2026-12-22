@@ -87,9 +87,13 @@ def test_supervisor_del_tecnico_sale_del_excel_del_mes(tmp_path):
     ws.append(["EDWIN VELOZA", dt.datetime(2026, 12, 12), "DARWIN ARMANDO SUAREZ SILVA", 111])
     p = tmp_path / "Seguimiento Operacion Diciembre.xlsx"; wb.save(p)
     sup = supervisores_por_orden(p, "2026-12-12")
-    assert sup["ordenes"] == {"9484102": "William Reina", "111": "Darwin Armando Suarez Silva"}
+    assert sup["ordenes"] == {"9484102": "William Reina", "111": "Darwin Suárez"}
     filas = filas_para_guardar(cruzar(OFS, APP), "2026-12-12", sup)
     por_orden = {f["orden"]: f["supervisor"] for f in filas}
     assert por_orden["9484102"] == "William Reina"
-    assert por_orden["483969765"] == "Darwin Armando Suarez Silva"  # por nombre del técnico, ese día
+    assert por_orden["483969765"] == "Darwin Suárez"  # por nombre del técnico, ese día
     assert filas_para_guardar(cruzar(OFS, APP), "2026-12-12")[0]["supervisor"] is None
+    from tools.cruce_razones import _nombre
+    assert _nombre("PEDROZO CORDOBA OSCAR ALBERTO") == "Oscar Pedrozo"
+    assert _nombre("WILLIAM ROBERTO REINA BOHORQUEZ") == "William Reina"
+    assert _nombre("NUEVO SUPERVISOR X") == "Nuevo Supervisor X"

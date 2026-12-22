@@ -24,7 +24,16 @@ def _orden(ot):
     return str(ot or "").strip().split("_")[0]
 
 
+# Los mismos 8 supervisores de la app (tabla supervisores_ibague), para mostrar el nombre igual.
+SUPERVISORES = ["Alexander Pedraza", "Darwin Suárez", "Dilmer Castillo Peralta", "Edwar Lozano",
+                "Jeisson Edelber Rivas Segovia", "Juan Pablo Forero", "Oscar Pedrozo", "William Reina"]
+
+
 def _nombre(txt):
+    partes = set(_plano(txt).split())
+    for s in SUPERVISORES:
+        if len(partes & set(_plano(s).split())) >= 2:
+            return s
     return " ".join(p.capitalize() for p in str(txt or "").split())
 
 
