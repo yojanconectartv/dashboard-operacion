@@ -46,13 +46,31 @@ def test_reenvio_autorizado_gana_sobre_rechazo():
 
 
 def test_vacio():
-    assert cruzar([], APP) == {"sin_autorizacion": [], "razon_distinta": [], "rechazadas_razonadas": []}
+    assert cruzar([], APP) == {"sin_autorizacion": [], "razon_distinta": [], "rechazadas_razonadas": [], "autorizadas": []}
 
 
 def test_filas_y_resumen():
     r = cruzar(OFS, APP)
     filas = filas_para_guardar(r, "2026-12-12")
-    assert {f["tipo"] for f in filas} == {"sin_autorizacion", "rechazada"}
+    assert {f["tipo"] for f in filas} == {"sin_autorizacion", "rechazada", "autorizada"}
     assert all(f["fecha"] == "2026-12-12" for f in filas)
     texto = resumen(r)
     assert "Razonadas sin autorización: 1" in texto and "483969765" in texto
+
+
+def test_autorizadas_quedan_en_el_cruce_con_quien_autorizo():
+    r = cruzar(OFS, APP)
+    assert [(x["orden"], x["autorizo"]) for x in r["autorizadas"]] == [("9484102", "Ana Gómez"), ("483214881", "William Reina")]
+    filas = filas_para_guardar(r, "2026-12-12")
+    por_orden = {f["orden"]: f for f in filas}
+    assert len(filas) == 4  # todas las razonadas con razón leída
+    assert por_orden["9484102"]["tipo"] == "autorizada" and por_orden["9484102"]["respondio"] == "Ana Gómez"
+    assert por_orden["9500000"]["tipo"] == "rechazada" and por_orden["9500000"]["respondio"] == "William Reina"
+    assert por_orden["483969765"]["respondio"] is None
+
+
+def test_razon_distinta_guarda_quien_autorizo():
+    app = [dict(APP[0], motivo="MAL AGENDADO/MAL PROGRAMADO")]
+    f = filas_para_guardar(cruzar(OFS[:1], app), "2026-12-12")
+    assert f == [{"orden": "9484102", "fecha": "2026-12-12", "tecnico": "JUAN ANDRES SALCEDO", "motivo_ofs": "CLIENTE NO ATIENDE",
+                  "motivo_app": "MAL AGENDADO/MAL PROGRAMADO", "tipo": "razon_distinta", "respondio": "Ana Gómez"}]

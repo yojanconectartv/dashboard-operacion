@@ -304,6 +304,11 @@ begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true)
 do $$ begin assert (select count(*) from sin_autorizacion where fecha='2026-12-12') = 2, 'no reemplazó el día'; end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
 do $$ begin assert (select count(*) from sin_autorizacion) = 0, 'técnico ve el cruce'; end $$; rollback;
+begin; set local role anon;
+select guardar_cruce('tok-prueba', '2026-12-13', '[{"orden":"9484102","fecha":"2026-12-13","tecnico":"JUAN","motivo_ofs":"CLIENTE NO ATIENDE","motivo_app":"CLIENTE NO ATIENDE","tipo":"autorizada","respondio":"Ana Gómez"}]'::json);
+commit;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
+do $$ begin assert (select respondio from sin_autorizacion where fecha='2026-12-13' and tipo='autorizada') = 'Ana Gómez', 'no guardó la autorizada con quien autorizó'; end $$; rollback;
 \echo OK guardar_cruce
 
 -- anon_no_ejecuta_funciones_internas

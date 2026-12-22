@@ -27,7 +27,7 @@ def cruzar(no_completados, autorizaciones):
     por_orden = {}
     for a in autorizaciones:
         por_orden.setdefault(str(a["orden"]), []).append(a)
-    res = {"sin_autorizacion": [], "razon_distinta": [], "rechazadas_razonadas": []}
+    res = {"sin_autorizacion": [], "razon_distinta": [], "rechazadas_razonadas": [], "autorizadas": []}
     vistos = set()
     for nd in no_completados:
         if not nd.get("ok") or not nd.get("razon"):
@@ -40,9 +40,9 @@ def cruzar(no_completados, autorizaciones):
         sols = por_orden.get(orden, [])
         aut = [s for s in sols if s["estado"] == "autorizada"]
         if aut:
-            if _plano(aut[-1]["motivo"]) != _plano(nd["razon"]):
-                res["razon_distinta"].append({**base, "motivo_app": aut[-1]["motivo"],
-                                              "autorizo": aut[-1].get("respondido_por_nombre")})
+            fila = {**base, "motivo_app": aut[-1]["motivo"], "autorizo": aut[-1].get("respondido_por_nombre")}
+            igual = _plano(aut[-1]["motivo"]) == _plano(nd["razon"])
+            res["autorizadas" if igual else "razon_distinta"].append(fila)
         elif any(s["estado"] == "rechazada" for s in sols) and not any(s["estado"] == "pendiente" for s in sols):
             rech = [s for s in sols if s["estado"] == "rechazada"][-1]
             res["rechazadas_razonadas"].append({**base, "motivo_app": rech["motivo"],
@@ -53,15 +53,17 @@ def cruzar(no_completados, autorizaciones):
 
 
 def filas_para_guardar(res, fecha):
-    tipos = {"sin_autorizacion": "sin_autorizacion", "razon_distinta": "razon_distinta",
+    """Todas las órdenes razonadas en OFS ese día, con lo que pasó en la app y quién respondió."""
+    tipos = {"autorizadas": "autorizada", "sin_autorizacion": "sin_autorizacion", "razon_distinta": "razon_distinta",
              "rechazadas_razonadas": "rechazada"}
     return [{"orden": x["orden"], "fecha": fecha, "tecnico": x["tecnico"], "motivo_ofs": x["motivo_ofs"],
-             "motivo_app": x.get("motivo_app"), "tipo": tipos[k]}
+             "motivo_app": x.get("motivo_app"), "tipo": tipos[k], "respondio": x.get("autorizo") or x.get("rechazo")}
             for k in tipos for x in res[k]]
 
 
 def resumen(res):
-    lineas = [f"Razonadas sin autorización: {len(res['sin_autorizacion'])}"]
+    lineas = [f"Razonadas y autorizadas en la app: {len(res['autorizadas'])}",
+              f"Razonadas sin autorización: {len(res['sin_autorizacion'])}"]
     lineas += [f"  - {x['orden']} · {x['tecnico']} · {x['motivo_ofs']}" for x in res["sin_autorizacion"]]
     lineas.append(f"Rechazadas en la app pero razonadas en OFS: {len(res['rechazadas_razonadas'])}")
     lineas += [f"  - {x['orden']} · {x['tecnico']} · rechazó {x.get('rechazo') or '—'}" for x in res["rechazadas_razonadas"]]

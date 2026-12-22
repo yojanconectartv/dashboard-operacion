@@ -130,7 +130,8 @@ async def main():
                     assert 'ya no está guardada' in await pg.locator('[data-caja-evidencia="7"]').inner_text()
                     await pg.screenshot(path=f'{OUT}/{rol}-evidencia.png')
                     await pg.click('[data-f="sin"]'); await pg.wait_for_timeout(400)
-                    t = await pg.inner_text('#lista'); assert '2 órdenes' in t and 'Descargar Excel' in t and 'Orden 9512345' not in t, t
+                    t = await pg.inner_text('#lista'); assert '3 órdenes razonadas' in t and 'Autorizadas en la app: 1' in t and 'Descargar Excel' in t and 'Orden 9512345' not in t, t
+                    assert await pg.locator('[data-f="sin"]').inner_text() == 'Razonadas en OFS'
                     await pg.screenshot(path=f'{OUT}/{rol}-sin.png')
                     async with pg.expect_download() as dl:
                         await pg.click('#excel')
@@ -138,7 +139,8 @@ async def main():
                     assert d.suggested_filename.endswith('.xlsx'), d.suggested_filename
                     import openpyxl
                     ws = openpyxl.load_workbook(ruta).active
-                    assert ws['A1'].value == 'Fecha' and ws['B2'].value == '9512346' and ws.max_row == 3, [c.value for c in ws[2]]
+                    assert ws['A1'].value == 'Fecha' and ws.max_row == 4, [c.value for c in ws[2]]
+                    assert [c.value for c in ws[3]][5:] == ['Sí', 'Autorizada en la app', 'Darwin Suárez'], [c.value for c in ws[3]]
                 if rol == 'admin':
                     await pg.click('[data-tab="reg"]'); await pg.wait_for_timeout(500)
                     t = await pg.inner_text('body'); assert 'Pedro Pendiente' in t and 'Pendientes (1)' in t, t

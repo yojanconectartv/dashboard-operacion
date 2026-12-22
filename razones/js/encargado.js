@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261221g';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261221g';
-import { hace } from './logica.js?v=20261221g';
-import { RAZONES } from './razones.js?v=20261221g';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261221g';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261221g';
-import { emparejarSupervisor } from './supervisores.js?v=20261221g';
-import { salirYVolver } from './app.js?v=20261221g';
+import { sb } from './sesion.js?v=20261222a';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222a';
+import { hace } from './logica.js?v=20261222a';
+import { RAZONES } from './razones.js?v=20261222a';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222a';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222a';
+import { emparejarSupervisor } from './supervisores.js?v=20261222a';
+import { salirYVolver } from './app.js?v=20261222a';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -180,7 +180,7 @@ async function historial() {
   const app = pintar(`${cabecera({ sub: 'Historial de razones', titulo: '¿Quién autorizó?' })}
     <div class="cuerpo">${pestanas('hist')}
       <input type="search" id="q" placeholder="Buscar por orden, cuenta o técnico" value="${esc(textoHist)}">
-      <div class="pestanas" id="filt">${[['hoy', 'Hoy'], ['aut', 'Total autorizadas'], ['sin', 'Sin autorizar en OFS']]
+      <div class="pestanas" id="filt">${[['hoy', 'Hoy'], ['aut', 'Total autorizadas'], ['sin', 'Razonadas en OFS']]
         .map(([k, t]) => `<button data-f="${k}" class="${k === filtroHist ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div id="lista" class="cuerpo tablero" style="padding:0"><p class="vacio">Cargando…</p></div></div>`);
   conectarPestanas(app);
@@ -213,8 +213,11 @@ async function historial() {
   try {
     await cargarGente();
     if (filtroHist === 'sin') {
-      const data = await traerTodas((a, b) => sb.from('sin_autorizacion').select('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo')
-        .order('fecha', { ascending: false }).order('id').range(a, b)).catch(() => { throw new Error('El cruce con OFS todavía no tiene datos.'); });
+      const leer = campos => traerTodas((a, b) => sb.from('sin_autorizacion').select(campos)
+        .order('fecha', { ascending: false }).order('id').range(a, b));
+      const data = await leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo,respondio')
+        .catch(() => leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo'))
+        .catch(() => { throw new Error('El cruce con OFS todavía no tiene datos.'); });
       datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));
     } else {
       const campos = 'id,tipo,tecnico_id,cuenta,orden,motivo,estado,respondido_por,respondido_en,comentario,creado_en,foto_path,soporte_path,soporte_tipo';
@@ -230,14 +233,15 @@ async function historial() {
   } catch (e) { app.querySelector('#lista').innerHTML = `<div class="aviso amar">${esc(mensajeError(e))}</div>`; }
 }
 
-// "Sin autorizar en OFS": resumen y descarga en Excel (sin lista en pantalla).
+// "Razonadas en OFS": resumen y descarga en Excel con todas las órdenes razonadas (sin lista en pantalla).
 function pintarSinAutorizar(lista, filas) {
   const r = resumenSinAutorizar(filas);
   document.getElementById('q').style.display = 'none';
-  if (!r.total) { lista.innerHTML = '<p class="vacio">El cruce con OFS todavía no tiene órdenes sin autorización.</p>'; return; }
+  if (!r.total) { lista.innerHTML = '<p class="vacio">El cruce con OFS todavía no tiene órdenes razonadas.</p>'; return; }
   lista.innerHTML = `<div class="tarjeta" style="grid-column:1/-1;max-width:760px">
-      <div class="tit">${r.total} órdenes razonadas en OFS sin autorización correcta</div>
+      <div class="tit">${r.total} órdenes razonadas en OFS</div>
       <div class="meta">Del ${esc(r.desde)} al ${esc(r.hasta)} · cruce diario de OFS contra la app</div>
+      <div>· Autorizadas en la app: <b>${r.autorizadas}</b></div>
       <div>· Razonadas sin autorización: <b>${r.sin}</b></div>
       <div>· Rechazadas en la app y razonadas igual: <b>${r.rechazada}</b></div>
       <div>· Razón distinta a la autorizada: <b>${r.distinta}</b></div>
@@ -246,7 +250,7 @@ function pintarSinAutorizar(lista, filas) {
     const b = ev.target; b.disabled = true; b.textContent = 'Preparando…';
     try {
       const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-      await descargarExcel(tablaSinAutorizar(filas), `Sin autorizar en OFS ${hoy}.xlsx`);
+      await descargarExcel(tablaSinAutorizar(filas), `Razonadas en OFS ${hoy}.xlsx`);
       b.textContent = 'Descargar Excel';
     } catch (e) { b.textContent = 'No se pudo descargar: ' + mensajeError(e); }
     b.disabled = false;

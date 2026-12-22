@@ -23,7 +23,8 @@ const db = {
 };
 db.sin_autorizacion = ['backoffice', 'admin', 'supervisor'].includes(rol) ? [
   { id: 1, fecha: '2026-12-17', orden: '9512345', tecnico: 'CARLOS PEREZ', motivo_ofs: 'CLIENTE NO ATIENDE', motivo_app: null, tipo: 'sin_autorizacion' },
-  { id: 2, fecha: '2026-12-18', orden: '9512346', tecnico: 'ANA DIAZ', motivo_ofs: 'PERMISOS DE ADMINISTRACION', motivo_app: 'CLIENTE NO ATIENDE', tipo: 'razon_distinta' },
+  { id: 2, fecha: '2026-12-18', orden: '9512346', tecnico: 'ANA DIAZ', motivo_ofs: 'PERMISOS DE ADMINISTRACION', motivo_app: 'CLIENTE NO ATIENDE', tipo: 'razon_distinta', respondio: 'William Reina' },
+  { id: 3, fecha: '2026-12-18', orden: '9512348', tecnico: 'EVA RUIZ', motivo_ofs: 'CLIENTE NO ATIENDE', motivo_app: 'CLIENTE NO ATIENDE', tipo: 'autorizada', respondio: 'Darwin Suárez' },
 ] : [];
 // Imita las reglas de la base: las gestiones solo las ven el técnico dueño, back office y admin.
 if (!['backoffice', 'admin', 'tecnico'].includes(rol)) db.solicitudes = db.solicitudes.filter(x => x.tipo !== 'gestion');
