@@ -1,5 +1,5 @@
 // Excel de "Razonadas en OFS" (cruce diario de OFS contra la app: todas las órdenes razonadas).
-import { RAZONES } from './razones.js?v=20261222a';
+import { RAZONES } from './razones.js?v=20261222b';
 
 const texto = ofs => (ofs ? RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs : '');
 const fecha = iso => (iso ? iso.split('-').reverse().join('/') : null);
@@ -13,8 +13,8 @@ const SITUACION = {
 export function tablaSinAutorizar(filas) {
   const orden = [...filas].sort((a, b) => b.fecha.localeCompare(a.fecha) || String(a.orden).localeCompare(String(b.orden)));
   const autorizada = t => (t === 'autorizada' ? 'Sí' : t === 'razon_distinta' ? 'Sí, con otra razón' : 'No');
-  return [['Fecha', 'Orden', 'Técnico (OFS)', 'Razón en OFS', 'Razón en la app', '¿Autorizada?', 'Situación', 'Autorizó / respondió'],
-    ...orden.map(f => [fecha(f.fecha), String(f.orden), f.tecnico ?? '', texto(f.motivo_ofs), texto(f.motivo_app),
+  return [['Fecha', 'Orden', 'Técnico (OFS)', 'Supervisor', 'Razón en OFS', 'Razón en la app', '¿Autorizada?', 'Situación', 'Autorizó / respondió'],
+    ...orden.map(f => [fecha(f.fecha), String(f.orden), f.tecnico ?? '', f.supervisor ?? '', texto(f.motivo_ofs), texto(f.motivo_app),
       autorizada(f.tipo), SITUACION[f.tipo] ?? f.tipo, f.respondio ?? ''])];
 }
 
@@ -34,8 +34,8 @@ export function resumenSinAutorizar(filas) {
 export async function descargarExcel(tabla, nombre) {
   const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
   const ws = XLSX.utils.aoa_to_sheet(tabla);
-  ws['!cols'] = [{ wch: 11 }, { wch: 12 }, { wch: 32 }, { wch: 36 }, { wch: 36 }, { wch: 18 }, { wch: 36 }, { wch: 28 }];
-  ws['!autofilter'] = { ref: `A1:H${tabla.length}` };
+  ws['!cols'] = [{ wch: 11 }, { wch: 12 }, { wch: 32 }, { wch: 28 }, { wch: 36 }, { wch: 36 }, { wch: 18 }, { wch: 36 }, { wch: 28 }];
+  ws['!autofilter'] = { ref: `A1:I${tabla.length}` };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Razonadas en OFS');
   XLSX.writeFile(wb, nombre);

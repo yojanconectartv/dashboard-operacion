@@ -12,6 +12,7 @@ create table if not exists public.sin_autorizacion(
 -- Desde el 22/12/2026 el cruce guarda TODAS las órdenes razonadas en OFS (también las autorizadas)
 -- y quién respondió en la app (autorizó o rechazó).
 alter table public.sin_autorizacion add column if not exists respondio text;
+alter table public.sin_autorizacion add column if not exists supervisor text;  -- supervisor del técnico ese día (22/12/2026)
 alter table public.sin_autorizacion drop constraint if exists sin_autorizacion_tipo_check;
 alter table public.sin_autorizacion add constraint sin_autorizacion_tipo_check
   check (tipo in ('autorizada','sin_autorizacion','razon_distinta','rechazada'));
@@ -31,8 +32,8 @@ begin
     raise exception 'Token inválido';
   end if;
   delete from sin_autorizacion where fecha = p_fecha;
-  insert into sin_autorizacion(fecha, orden, tecnico, motivo_ofs, motivo_app, tipo, respondio)
-  select p_fecha, f->>'orden', f->>'tecnico', f->>'motivo_ofs', f->>'motivo_app', f->>'tipo', f->>'respondio'
+  insert into sin_autorizacion(fecha, orden, tecnico, motivo_ofs, motivo_app, tipo, respondio, supervisor)
+  select p_fecha, f->>'orden', f->>'tecnico', f->>'motivo_ofs', f->>'motivo_app', f->>'tipo', f->>'respondio', f->>'supervisor'
     from json_array_elements(p_filas) f;
   get diagnostics n = row_count;
   return n;

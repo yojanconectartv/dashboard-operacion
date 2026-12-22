@@ -1,12 +1,12 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261222a';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222a';
-import { hace } from './logica.js?v=20261222a';
-import { RAZONES } from './razones.js?v=20261222a';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222a';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222a';
-import { emparejarSupervisor } from './supervisores.js?v=20261222a';
-import { salirYVolver } from './app.js?v=20261222a';
+import { sb } from './sesion.js?v=20261222b';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222b';
+import { hace } from './logica.js?v=20261222b';
+import { RAZONES } from './razones.js?v=20261222b';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222b';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222b';
+import { emparejarSupervisor } from './supervisores.js?v=20261222b';
+import { salirYVolver } from './app.js?v=20261222b';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
@@ -215,7 +215,8 @@ async function historial() {
     if (filtroHist === 'sin') {
       const leer = campos => traerTodas((a, b) => sb.from('sin_autorizacion').select(campos)
         .order('fecha', { ascending: false }).order('id').range(a, b));
-      const data = await leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo,respondio')
+      const data = await leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo,respondio,supervisor')
+        .catch(() => leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo,respondio'))
         .catch(() => leer('id,fecha,orden,tecnico,motivo_ofs,motivo_app,tipo'))
         .catch(() => { throw new Error('El cruce con OFS todavía no tiene datos.'); });
       datos = data.map(d => ({ ...d, sinAut: true, cuenta: d.cuenta ?? '' }));

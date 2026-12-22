@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222a';
-import { normalizarCedula, correoInterno } from './logica.js?v=20261222a';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222b';
+import { normalizarCedula, correoInterno } from './logica.js?v=20261222b';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },

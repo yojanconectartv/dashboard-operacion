@@ -73,4 +73,23 @@ def test_razon_distinta_guarda_quien_autorizo():
     app = [dict(APP[0], motivo="MAL AGENDADO/MAL PROGRAMADO")]
     f = filas_para_guardar(cruzar(OFS[:1], app), "2026-12-12")
     assert f == [{"orden": "9484102", "fecha": "2026-12-12", "tecnico": "JUAN ANDRES SALCEDO", "motivo_ofs": "CLIENTE NO ATIENDE",
-                  "motivo_app": "MAL AGENDADO/MAL PROGRAMADO", "tipo": "razon_distinta", "respondio": "Ana Gómez"}]
+                  "motivo_app": "MAL AGENDADO/MAL PROGRAMADO", "tipo": "razon_distinta", "respondio": "Ana Gómez", "supervisor": None}]
+
+
+def test_supervisor_del_tecnico_sale_del_excel_del_mes(tmp_path):
+    import openpyxl
+    from tools.cruce_razones import supervisores_por_orden
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Actividades"
+    ws.append(["Tecnico", "Fecha", "Supervisor", "Orden"])
+    import datetime as dt
+    ws.append(["JUAN ANDRES SALCEDO", dt.datetime(2026, 12, 12), "WILLIAM REINA", 9484102])
+    ws.append(["EDWIN VELOZA", dt.datetime(2026, 12, 11), "DARWIN ARMANDO SUAREZ SILVA", 483969765])
+    ws.append(["EDWIN VELOZA", dt.datetime(2026, 12, 12), "DARWIN ARMANDO SUAREZ SILVA", 111])
+    p = tmp_path / "Seguimiento Operacion Diciembre.xlsx"; wb.save(p)
+    sup = supervisores_por_orden(p, "2026-12-12")
+    assert sup["ordenes"] == {"9484102": "William Reina", "111": "Darwin Armando Suarez Silva"}
+    filas = filas_para_guardar(cruzar(OFS, APP), "2026-12-12", sup)
+    por_orden = {f["orden"]: f["supervisor"] for f in filas}
+    assert por_orden["9484102"] == "William Reina"
+    assert por_orden["483969765"] == "Darwin Armando Suarez Silva"  # por nombre del técnico, ese día
+    assert filas_para_guardar(cruzar(OFS, APP), "2026-12-12")[0]["supervisor"] is None

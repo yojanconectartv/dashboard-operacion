@@ -1,11 +1,12 @@
 """Cruce diario: órdenes No completado razonadas en OFS contra autorizaciones de la app.
 
 Uso:
-  python3 -m tools.cruce_razones <ofs_nodone.json> <autorizaciones.json> <AAAA-MM-DD>
+  python3 -m tools.cruce_razones <ofs_nodone.json> <autorizaciones.json> <AAAA-MM-DD> [<Seguimiento Operacion Mes.xlsx>]
 
 - ofs_nodone.json: salida de ofsNoDoneDescargar (lista de {ot, recurso, razon, ok}).
 - autorizaciones.json: resultado de la función reporte_autorizaciones de la app
   (se descarga desde Chrome, porque este espacio no llega a supabase.co).
+- El Excel del mes (opcional) da el supervisor de cada técnico ese día (hoja Actividades).
 Imprime el resumen y escribe cruce_<fecha>.json con las filas para guardar_cruce.
 """
 import json
@@ -21,6 +22,29 @@ def _plano(txt):
 
 def _orden(ot):
     return str(ot or "").strip().split("_")[0]
+
+
+def _nombre(txt):
+    return " ".join(p.capitalize() for p in str(txt or "").split())
+
+
+def supervisores_por_orden(excel, fecha):
+    """Supervisor de cada orden y de cada técnico en la hoja Actividades, solo del día del cruce."""
+    import openpyxl
+    ws = openpyxl.load_workbook(excel, read_only=True, data_only=True)["Actividades"]
+    filas = ws.iter_rows(values_only=True)
+    enc = list(next(filas))
+    i_f, i_s, i_o, i_t = (enc.index(c) for c in ("Fecha", "Supervisor", "Orden", "Tecnico"))
+    res = {"ordenes": {}, "tecnicos": {}}
+    for f in filas:
+        dia = f[i_f].strftime("%Y-%m-%d") if hasattr(f[i_f], "strftime") else str(f[i_f] or "")[:10]
+        if dia != fecha or not f[i_s]:
+            continue
+        sup = _nombre(f[i_s])
+        if f[i_o] is not None:
+            res["ordenes"][str(f[i_o]).split(".")[0].strip()] = sup
+        res["tecnicos"][_plano(f[i_t])] = sup
+    return res
 
 
 def cruzar(no_completados, autorizaciones):
@@ -52,13 +76,20 @@ def cruzar(no_completados, autorizaciones):
     return res
 
 
-def filas_para_guardar(res, fecha):
+def filas_para_guardar(res, fecha, supervisores=None):
     """Todas las órdenes razonadas en OFS ese día, con lo que pasó en la app y quién respondió."""
     tipos = {"autorizadas": "autorizada", "sin_autorizacion": "sin_autorizacion", "razon_distinta": "razon_distinta",
              "rechazadas_razonadas": "rechazada"}
     return [{"orden": x["orden"], "fecha": fecha, "tecnico": x["tecnico"], "motivo_ofs": x["motivo_ofs"],
-             "motivo_app": x.get("motivo_app"), "tipo": tipos[k], "respondio": x.get("autorizo") or x.get("rechazo")}
+             "motivo_app": x.get("motivo_app"), "tipo": tipos[k], "respondio": x.get("autorizo") or x.get("rechazo"),
+             "supervisor": _supervisor(supervisores, x)}
             for k in tipos for x in res[k]]
+
+
+def _supervisor(sup, x):
+    if not sup:
+        return None
+    return sup["ordenes"].get(x["orden"]) or sup["tecnicos"].get(_plano(x["tecnico"]))
 
 
 def resumen(res):
@@ -73,10 +104,14 @@ def resumen(res):
 
 
 def main(argv):
-    ofs_json, aut_json, fecha = argv
+    ofs_json, aut_json, fecha = argv[:3]
+    sup = supervisores_por_orden(argv[3], fecha) if len(argv) > 3 else None
     res = cruzar(json.loads(Path(ofs_json).read_text()), json.loads(Path(aut_json).read_text()))
     salida = Path(aut_json).with_name(f"cruce_{fecha}.json")
-    salida.write_text(json.dumps(filas_para_guardar(res, fecha), ensure_ascii=False))
+    filas = filas_para_guardar(res, fecha, sup)
+    salida.write_text(json.dumps(filas, ensure_ascii=False))
+    if sup is not None:
+        print(f"Órdenes sin supervisor encontrado: {sum(1 for f in filas if not f['supervisor'])}")
     print(resumen(res))
     print(f"Filas para guardar_cruce: {salida}")
 
