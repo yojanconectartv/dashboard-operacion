@@ -46,3 +46,30 @@ def test_oscar_pedrozo_cuenta_desde_diciembre(tmp_path):
     assert ('2026-12', 'Oscar Pedrozo') in res
     assert ('2026-11', 'Oscar Pedrozo') not in res
     assert res[('2026-11', 'Todos')]['garantias'] == 0 and res[('2026-11', 'Todos')]['actividades'] == 1
+
+
+def test_diario_trae_razonadas_y_dinero_por_dia(tmp_path):
+    import json
+    f = tmp_path / 'Seguimiento Operacion Diciembre.xlsx'
+    base = dict(Cedula=1, Franja='07-13', Supervisor='WILLIAM ROBERTO REINA BOHORQUEZ', **{'Subtipo Actividad': 'X'}, Actividad='Arreglos')
+    act = pd.DataFrame([dict(base, Tecnico='TEC A', Fecha=pd.Timestamp('2026-12-02'), Orden=1, Estado='Completado'),
+                        dict(base, Tecnico='TEC A', Fecha=pd.Timestamp('2026-12-02'), Orden=2, Estado='No completado'),
+                        dict(base, Tecnico='TEC A', Fecha=pd.Timestamp('2026-12-02'), Orden=3, Estado='Cancelado'),
+                        dict(base, Tecnico='TEC A', Fecha=pd.Timestamp('2026-12-03'), Orden=4, Estado='Completado')])
+    pre = pd.DataFrame([dict(CODIGO='A', FECHA=pd.Timestamp('2026-12-02'), NOMBRE='TEC A', IDORDEN_DE_TRABAJO=1, CARPETA='Arreglos',
+                             Precio=1000, CANTIDAD_ACTIVIDAD=2, Supervisor='WILLIAM ROBERTO REINA BOHORQUEZ')])
+    cal = pd.DataFrame(columns=['Cuenta', 'Orden hoy', 'Fecha', 'Técnico garantía', 'Supervisor'])
+    sup = pd.DataFrame(columns=['Orden', 'Fecha', 'Nombre', 'Inicio', 'Tipo', 'Aptitud laboral', 'Subtipo', 'Reincidencias Garantia', 'Ciudad'])
+    with pd.ExcelWriter(f) as w:
+        act.to_excel(w, sheet_name='Actividades', index=False)
+        cal.to_excel(w, sheet_name='Calidad', index=False)
+        sup.to_excel(w, sheet_name='Supervisiones', index=False)
+        pre.to_excel(w, sheet_name='Presupuesto', index=False)
+    out = tmp_path / 'out'; out.mkdir()
+    r = subprocess.run([sys.executable, 'tools/prep.py', str(out), str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    d = {(x['supervisor'], x['dia']): x for x in json.load(open(out / 'diario.json'))}
+    w2 = d[('William Reina', '2026-12-02')]
+    assert (w2['completadas'], w2['no_completadas'], w2['total'], w2['valor']) == (1, 1, 3, 2000)
+    assert d[('William Reina', '2026-12-03')]['valor'] == 0
+    assert d[('Todos', '2026-12-02')]['valor'] == 2000

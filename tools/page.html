@@ -178,6 +178,17 @@ button.mt-row:hover { background: var(--ef-tint); }
 .ef-mtot:empty { display: none; }
 .ef-mtot b { color: var(--color-fg); font-weight: 600; }
 .ef-mtot .dh { margin-left: auto; font-size: 11.5px; }
+.ds-list { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+.ds-card { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); min-width: 0; position: relative; }
+.ds-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cds-gap-md); flex-wrap: wrap; }
+.ds-name { font-weight: var(--cds-font-weight-medium); font-size: 15px; }
+.ds-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.ds-scroll { overflow-x: auto; margin-top: 6px; }
+.ds-scroll svg { display: block; }
+.ds-scroll text { font-size: 11px; fill: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.ds-scroll text.ds-pct { fill: var(--color-fg); }
+.ds-legend { display: flex; gap: 16px; font-size: 12px; color: var(--color-fg-muted); }
+.ds-legend span { display: inline-flex; align-items: center; gap: 5px; } .ds-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .sg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--g); }
 .sg-card { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
 .sg-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cds-gap-md); flex-wrap: wrap; }
@@ -246,10 +257,11 @@ button.mt-row:hover { background: var(--ef-tint); }
     </div>
   </section>
 
-  <section class="ef-card" id="sugerencias">
-    <h2>Sugerencias de movimiento</h2>
-    <p class="ef-note" id="sg-note">Proyección al cierre del mes, bono proyectado (sin sombrilla) e intercambios de técnicos entre carpetas del mismo supervisor que lo suben de escalón sin bajar la efectividad.</p>
-    <div class="sg-list" id="sg-list" data-source="sugerencias"></div>
+  <section class="ef-card" id="dia-sup">
+    <h2 id="ds-title">Efectividad diaria por supervisor</h2>
+    <p class="ef-note">Altura de la barra = visitas del día · verde: visitas OK · naranja: razonadas (No completado) · encima: % OK / % razonadas y el dinero facturado ese día. El dinero llega con un día de atraso.</p>
+    <div class="ds-legend"><span><i style="background:#00b894"></i>Visitas OK</span><span><i style="background:#f47230"></i>Razonadas</span></div>
+    <div class="ds-list" id="ds-list" data-source="diario"></div>
   </section>
 
   <section class="ef-card" id="equipo">
@@ -841,51 +853,57 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 
 <script>
 (() => {
-  const el = document.getElementById('sg-list');
-  const pesos = (v) => '$ ' + Math.round(v).toLocaleString('es-CO');
-  const pct = (v) => (v * 100).toLocaleString('es-CO', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %';
-  const pct0 = (v) => Math.round(v * 100) + ' %';
-  const cls = {verde: 'ef-ok', ambar: 'ef-warn', rojo: 'ef-bad'};
+  const el = document.getElementById('ds-list');
+  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const mill = (v) => v ? '$' + (v / 1e6).toLocaleString('es-CO', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '—';
   const node = (tag, cl, text) => { const n = document.createElement(tag); if (cl) n.className = cl; if (text != null) n.textContent = text; return n; };
-  function tarjeta(s) {
-    const c = node('div', 'sg-card');
-    const x = s.situacion;
-    const top = node('div', 'sg-top');
-    top.append(node('span', 'sg-name', s.supervisor));
-    if (x) top.append(node('span', 'sg-big', 'Proyección ' + pct(x.cumpl_proy) + ' · bono ' + pesos(x.bono.total)));
-    c.append(top);
-    if (x) {
-      const sub = node('div', 'sg-sub');
-      sub.append(node('span', cls[x.bono.franja_efectividad], 'Efectividad ' + pct(x.efect_proy)));
-      sub.append(document.createTextNode(' · '));
-      sub.append(node('span', cls[x.bono.franja_calidad], x.calid == null ? 'Calidad sin dato' : 'Calidad ' + pct(x.calid)));
-      sub.append(document.createTextNode(' · Meta ' + pesos(x.meta) + ' · ' + x.dias_rest + ' días hábiles por delante'));
-      c.append(sub);
-      if (x.siguiente) c.append(node('div', 'sg-sub', 'Le faltan ' + pesos(x.falta_pesos) + ' para llegar a ' + pct0(x.siguiente.desde) + ' (bono ppto. ' + pesos(x.siguiente.bono) + ')'));
-    }
-    s.intercambios.forEach((i, k) => {
-      const m = node('div', 'sg-move');
-      m.append(node('b', null, (k ? 'Además, intercambiar' : 'Sugerencia: intercambiar')));
-      m.append(node('span', null, i.a + ' (' + i.de_a + ' → ' + i.de_b + ')'));
-      m.append(node('span', null, i.b + ' (' + i.de_b + ' → ' + i.de_a + ')'));
-      const signo = i.delta_prod >= 0 ? '+' : '−';
-      m.append(node('span', null, (k ? 'Con los dos: ' : 'Ganancia estimada: ') + signo + pesos(Math.abs(i.delta_prod)) + ' → ' + pct(i.cumpl) + ' → bono ' + pesos(i.bono.total)));
-      m.append(node('span', 'sg-sub', 'Efectividad ' + pct(x.efect_proy) + ' → ' + pct(i.efect) + ' · Calidad sin cambio'));
-      m.append(node('span', 'sg-sub', 'Por qué: ' + i.razon));
-      c.append(m);
+  const NS = 'http://www.w3.org/2000/svg';
+  const sv = (tag, at, txt) => { const n = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => n.setAttribute(k, v)); if (txt != null) n.textContent = txt; return n; };
+  function grafica(rows, maxV, box, tip, avail) {
+    const paso = Math.max(46, Math.floor((avail || 0) / rows.length)), W = rows.length * paso, H = 190, top = 34, bot = 20, h = H - top - bot;
+    const svg = sv('svg', {width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img'});
+    const y = (v) => maxV ? v / maxV * h : 0, bw = Math.min(34, paso - 18);
+    rows.forEach((r, i) => {
+      const x = i * paso + (paso - bw) / 2, ok = r.completadas, rz = r.no_completadas || 0, t = ok + rz;
+      const hOk = y(ok), hRz = y(rz), base = top + h;
+      const g = sv('g', {tabindex: 0, 'aria-label': `${r.dia}: ${ok} OK, ${rz} razonadas, ${mill(r.valor)} millones`});
+      g.append(sv('rect', {x, y: base - hOk, width: bw, height: Math.max(hOk, 0), fill: '#00b894'}));
+      g.append(sv('rect', {x, y: base - hOk - hRz, width: bw, height: Math.max(hRz, 0), fill: '#f47230', rx: 3}));
+      const po = t ? Math.round(ok * 100 / t) : 0;
+      const yTop = base - hOk - hRz;
+      g.append(sv('text', {x: x + bw / 2, y: yTop - 16, 'text-anchor': 'middle'}, mill(r.valor)));
+      g.append(sv('text', {x: x + bw / 2, y: yTop - 4, 'text-anchor': 'middle', class: 'ds-pct'}, t ? `${po}/${100 - po}` : ''));
+      const d = new Date(r.dia + 'T00:00:00Z');
+      g.append(sv('text', {x: x + bw / 2, y: H - 5, 'text-anchor': 'middle'}, d.getUTCDate() + ' ' + DIAS[d.getUTCDay()]));
+      const lines = [`${d.getUTCDate()}/${d.getUTCMonth() + 1} · ${t} visitas`, `OK ${ok} (${po} %)`, `Razonadas ${rz} (${t ? 100 - po : 0} %)`, `Facturado ${r.valor ? EF.money(r.valor) : 'sin datos aún'}`];
+      g.addEventListener('pointermove', (ev) => tip.show(ev, lines)); g.addEventListener('pointerleave', () => tip.hide());
+      g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); tip.show({clientX: b.left, clientY: b.bottom}, lines); }); g.addEventListener('blur', () => tip.hide());
+      svg.append(g);
     });
-    if (!s.intercambios.length) c.append(node('p', 'sg-msg', s.mensaje));
-    return c;
+    return svg;
   }
   dash.onData(() => {
-    const r = dash.data('sugerencias');
+    const r = dash.data('diario');
     if (r.status === 'loading') return;
-    if (r.status !== 'ok' || !r.data.length) { el.replaceChildren(node('p', 'sg-msg', 'Sin sugerencias por ahora.')); return; }
-    const d = r.data[0];
-    if (d.estado !== 'ok' && !(d.supervisores || []).length) { el.replaceChildren(node('p', 'sg-msg', d.mensaje)); return; }
-    const sup = EF.sup();
-    const lista = d.supervisores.filter((s) => sup === 'Todos' || s.supervisor === sup);
-    el.replaceChildren(...(lista.length ? lista.map(tarjeta) : [node('p', 'sg-msg', 'Sin sugerencias para este supervisor.')]));
+    if (r.status !== 'ok') { EF.fail(el); return; }
+    const mes = EF.mes(), sup = EF.sup();
+    const rows = r.data.filter((x) => x.mes === mes && x.supervisor !== 'Todos' && (sup === 'Todos' || x.supervisor === sup));
+    document.getElementById('ds-title').textContent = 'Efectividad diaria por supervisor' + (sup === 'Todos' ? '' : ' · ' + sup);
+    if (!rows.length) { el.replaceChildren(node('p', 'ef-note', 'Sin datos de este mes.')); return; }
+    const maxV = d3.max(rows, (x) => x.completadas + (x.no_completadas || 0));
+    const grupos = d3.groups(rows, (x) => x.supervisor).map(([k, rs]) => {
+      rs.sort((a, b) => a.dia.localeCompare(b.dia));
+      const ok = d3.sum(rs, (x) => x.completadas), rz = d3.sum(rs, (x) => x.no_completadas || 0), tot = d3.sum(rs, (x) => x.total), v = d3.sum(rs, (x) => x.valor || 0);
+      return {k, rs, ok, rz, v, ef: tot ? ok / tot : 0};
+    }).sort((a, b) => b.ef - a.ef);
+    el.replaceChildren(...grupos.map((g) => {
+      const c = node('div', 'ds-card'); const tip = EF.tip(c);
+      const t = node('div', 'ds-top'); t.append(node('span', 'ds-name', g.k));
+      const sub = node('span', 'ds-sub', `${EF.num(g.ok)} OK · ${EF.num(g.rz)} razonadas · ${EF.money(g.v)} · `);
+      const e = node('span', 'ef-' + EF.state(g.ef, EF.META_EF), 'efectividad ' + EF.pct(g.ef)); sub.append(e); t.append(sub);
+      const sc = node('div', 'ds-scroll'); sc.append(grafica(g.rs, maxV, c, tip, el.clientWidth - 40));
+      c.append(t, sc); return c;
+    }));
   });
 })();
 </script>

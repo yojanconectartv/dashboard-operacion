@@ -143,8 +143,16 @@ for mes in sorted(a.mes.unique()):
                         facturado=fv, ordenes_facturadas=int(P_.IDORDEN_DE_TRABAJO.nunique()), tecnicos_facturados=int(nt), prom_tec=int(round(fv / nt)) if nt else 0, dias_facturados=dias_trab,
                         mes_nombre=f'{MESES[d1.month - 1].capitalize()} {d1.year}', periodo=periodo, hasta=d1.strftime('%Y-%m-%d')))
     am = am.assign(dia=am.Fecha.dt.strftime('%Y-%m-%d'))
-    dd = pd.concat([am.assign(supervisor='Todos'), am.rename(columns={'Supervisor': 'supervisor'})]).groupby(['supervisor', 'dia']).agg(total=('comp', 'size'), completadas=('comp', 'sum')).reset_index()
-    dd['efectividad'] = (dd.completadas / dd.total).round(4); dd['mes'] = mes; DD.append(dd[['mes', 'supervisor', 'dia', 'total', 'completadas', 'efectividad']])
+    am = am.assign(nocomp=(am.Estado == 'No completado').astype(int))
+    dd = pd.concat([am.assign(supervisor='Todos'), am.rename(columns={'Supervisor': 'supervisor'})]).groupby(['supervisor', 'dia']).agg(total=('comp', 'size'), completadas=('comp', 'sum'), no_completadas=('nocomp', 'sum')).reset_index()
+    dd['efectividad'] = (dd.completadas / dd.total).round(4); dd['mes'] = mes
+    # Dinero facturado de cada día (pestaña Presupuesto, por fecha de la orden); 0 si ese día aún no está facturado.
+    if len(pm):
+        pv = pd.concat([pm.assign(sup='Todos'), pm]).assign(dia=lambda x: x.FECHA.dt.strftime('%Y-%m-%d')).groupby(['sup', 'dia']).valor.sum()
+        dd['valor'] = [int(round(pv.get((k, d), 0))) for k, d in zip(dd.supervisor, dd.dia)]
+    else:
+        dd['valor'] = 0
+    DD.append(dd[['mes', 'supervisor', 'dia', 'total', 'completadas', 'no_completadas', 'efectividad', 'valor']])
     st = pd.concat([sm.assign(Sup='Todos'), sm]).groupby(['Sup', 'tipo']).size().reset_index(name='supervisiones').rename(columns={'Sup': 'supervisor'})
     st['mes'] = mes; ST.append(st[['mes', 'supervisor', 'tipo', 'supervisiones']])
 
