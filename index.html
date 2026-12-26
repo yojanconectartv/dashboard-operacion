@@ -25,7 +25,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .web-foot { text-align: center; font-size: 11.5px; color: var(--color-fg-muted); margin-top: 14px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script>window.DASH_VERSION = "25-12-2026_0727_PM";</script>
+<script>window.DASH_VERSION = "25-12-2026_0730_PM";</script>
 <script>/* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
@@ -362,7 +362,7 @@ button.mt-row:hover { background: var(--ef-tint); }
 
   <section class="ef-card" id="top10">
     <h2 id="tp-title">Top 10 móviles</h2>
-    <p class="ef-note">Del mes y supervisor elegidos. Más efectivas: con 30 o más órdenes asignadas. Peor calidad: con 20 o más completadas.</p>
+    <p class="ef-note">Del mes y supervisor elegidos. Mejor efectividad: con 30 o más órdenes asignadas. Baja calidad: con 20 o más completadas.</p>
     <div class="tp-grid" id="tp-grid" data-source="tecnicos fact_tecnicos"></div>
   </section>
 
@@ -941,9 +941,9 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
     const cal = tec.filter((x) => x.completadas >= 20).sort((a, b) => a.calidad - b.calidad || b.garantias - a.garantias).slice(0, 10);
     const fac = f.status === 'ok' ? f.data.filter((x) => x.mes === mes && (sup === 'Todos' || x.supervisor === sup)).sort((a, b) => b.valor - a.valor).slice(0, 10) : [];
     el.replaceChildren(
-      columna('Las más efectivas', efect, (x) => EF.pct(x.efectividad), (x) => `${EF.num(x.completadas)} de ${EF.num(x.total)}`, (x) => 'ef-' + EF.state(x.efectividad, EF.META_EF)),
-      columna('Las de peor calidad', cal, (x) => EF.pct(x.calidad), (x) => `${EF.num(x.garantias)} garantías`, (x) => 'ef-' + EF.state(x.calidad, EF.META_CAL)),
-      columna('Las que más facturan', fac, (x) => EF.money(x.valor), (x) => `${EF.num(x.ordenes)} órdenes`));
+      columna('Mejor efectividad', efect, (x) => EF.pct(x.efectividad), (x) => `${EF.num(x.completadas)} de ${EF.num(x.total)}`, (x) => 'ef-' + EF.state(x.efectividad, EF.META_EF)),
+      columna('Mejor facturación', fac, (x) => EF.money(x.valor), (x) => `${EF.num(x.ordenes)} órdenes`),
+      columna('Baja calidad', cal, (x) => EF.pct(x.calidad), (x) => `${EF.num(x.garantias)} garantías`, (x) => 'ef-' + EF.state(x.calidad, EF.META_CAL)));
   });
 })();
 </script>
@@ -1032,7 +1032,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
 
-<p class="web-foot">Actualizado el 25/12/2026 07:27 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
+<p class="web-foot">Actualizado el 25/12/2026 07:30 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
 </div>
 </body>
 </html>
