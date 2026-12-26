@@ -60,7 +60,7 @@ create unique index if not exists solicitudes_orden_pendiente on public.solicitu
 create index if not exists solicitudes_estado on public.solicitudes(estado, creado_en);
 alter table public.solicitudes enable row level security;
 -- Tipo: 'razon' (con foto y captura/grabación; la ven y responden todos los encargados) o 'gestion' (solo foto;
--- desde el 26/12/2026 la ven todos los encargados, pero solo back office la responde).
+-- desde el 26/12/2026 la ven y la responden todos los encargados).
 alter table public.solicitudes add column if not exists tipo text not null default 'razon' check (tipo in ('razon','gestion'));
 alter table public.solicitudes alter column soporte_path drop not null;
 alter table public.solicitudes alter column soporte_tipo drop not null;
@@ -79,8 +79,9 @@ create or replace function public.es_backoffice() returns boolean language sql s
 $$ select coalesce(mi_rol() in ('backoffice','admin'), false) $$;
 create or replace function public.puede_ver(p_tipo text) returns boolean language sql stable security definer set search_path = public as
 $$ select es_encargado() $$;
+-- Desde el 26/12/2026 todos los encargados también responden las gestiones.
 create or replace function public.puede_responder(p_tipo text) returns boolean language sql stable security definer set search_path = public as
-$$ select case when p_tipo = 'gestion' then es_backoffice() else es_encargado() end $$;
+$$ select es_encargado() $$;
 create or replace function public.es_tecnico() returns boolean language sql stable security definer set search_path = public as
 $$ select coalesce(mi_rol() = 'tecnico', false) $$;
 create or replace function public.nombre_de(p uuid) returns text language sql stable security definer set search_path = public as

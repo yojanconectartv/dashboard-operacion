@@ -363,7 +363,7 @@ do $$ declare n int; begin
 end $$; rollback;
 \echo OK cambiar_supervisores
 
--- gestion: todos los encargados la ven (26/12/2026); solo back office (y admin) la responde
+-- gestion: desde el 26/12/2026 todos los encargados la ven y la responden
 insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000e1','1110000007@razones.local');
 insert into public.usuarios(id, cedula, nombre, rol, estado) values ('00000000-0000-0000-0000-0000000000e1','1110000007','Lina Back','backoffice','activo');
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
@@ -382,24 +382,20 @@ select set_config('test.g1', (select id::text from solicitudes where orden = '96
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
 do $$ begin
   assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'supervisor no ve gestiones';
-  begin perform tomar(current_setting('test.g1')::bigint); raise exception 'FALLO supervisor tomó gestión';
-  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (tomar(current_setting('test.g1')::bigint)->>'ok')::boolean, 'supervisor no pudo tomar gestión';
 end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
 do $$ begin
-  begin perform responder(current_setting('test.g1')::bigint, true, null); raise exception 'FALLO supervisor respondió gestión';
-  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (responder(current_setting('test.g1')::bigint, true, null)->>'ok')::boolean, 'supervisor no pudo autorizar gestión';
 end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
 do $$ begin
   assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'interventor no ve gestiones';
-  begin perform tomar(current_setting('test.g1')::bigint); raise exception 'FALLO interventor tomó gestión';
-  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (tomar(current_setting('test.g1')::bigint)->>'ok')::boolean, 'interventor no pudo tomar gestión';
 end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
 do $$ begin
-  begin perform responder(current_setting('test.g1')::bigint, true, null); raise exception 'FALLO interventor respondió gestión';
-  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  assert (responder(current_setting('test.g1')::bigint, false, '')->>'ok')::boolean, 'interventor no pudo rechazar gestión';
 end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000e1',true); set local role authenticated;
 do $$ declare r json; g1 bigint; g2 bigint; begin
