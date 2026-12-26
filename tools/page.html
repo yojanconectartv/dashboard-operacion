@@ -204,6 +204,20 @@ button.mt-row:hover { background: var(--ef-tint); }
 .tp-t small { display: block; color: var(--color-fg-muted); font-size: 11px; }
 .tp-v { text-align: right; font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tp-v small { display: block; color: var(--color-fg-muted); font-size: 11px; font-weight: 400; }
+.dm-resumen { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.dm-chip { border: 1px solid rgba(0, 40, 70, .22); border-radius: 999px; padding: 2px 9px; background: #fff; }
+.dm-chip b { font-variant-numeric: tabular-nums; }
+.dm-total { font-weight: var(--cds-font-weight-medium); color: #c0392b; }
+.dm-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dm-tabla th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); font-size: 11.5px; padding: 4px 6px; border-bottom: 1px solid rgba(0, 40, 70, .22); white-space: nowrap; }
+.dm-tabla td { padding: 5px 6px; border-bottom: 1px solid rgba(0, 40, 70, .07); vertical-align: middle; }
+.dm-tabla td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dm-tabla small { display: block; color: var(--color-fg-muted); font-size: 11px; }
+.dm-exc { display: flex; align-items: center; gap: 6px; min-width: 120px; }
+.dm-bar { height: 8px; border-radius: 4px; background: #c0392b; }
+.dm-bar.leve { background: #b7791f; }
+.dm-ok { font-size: 13px; color: #1f8a4c; padding: 6px 0; }
+@media (max-width: 700px) { .dm-tabla .opc { display: none; } }
 .ds-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 3px; border-bottom: 1px solid var(--color-border-line); margin-bottom: 2px; }
 .ds-head .ds-big { order: 2; } .ds-head .ds-sub { order: 3; margin-left: auto; }
 .ds-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--color-fg-muted); }
@@ -275,6 +289,13 @@ button.mt-row:hover { background: var(--ef-tint); }
       <span class="ef-tile-value dash-skeleton" id="t-fac">—</span>
       <span class="ef-tile-note" id="t-fac-note">Según la pestaña Presupuesto</span>
     </div>
+  </section>
+
+  <section class="ef-card" id="demoradas">
+    <h2 id="dm-title">Móviles demoradas en evento iniciado</h2>
+    <p class="ef-note">Actividades en estado Iniciado en OFS que llevan más tiempo del límite de su tipo (instalaciones y traslados 3 h; postventa FTTH 2 h; mantenimiento, arreglos y post venta 1 h 30; almacén 1 h; almuerzo 1 h 15; desconexiones 30 min). Se actualiza a las 9:10 a. m., 2:40 p. m. y 3:40 p. m.</p>
+    <div class="dm-resumen" id="dm-resumen"></div>
+    <div id="dm-lista" data-source="demoradas"></div>
   </section>
 
   <section class="ef-card" id="dia-sup">
@@ -837,6 +858,46 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
 
+<script>
+(() => {
+  const lista = document.getElementById('dm-lista'), res = document.getElementById('dm-resumen'), card = document.getElementById('demoradas');
+  const node = (tag, cl, text) => { const n = document.createElement(tag); if (cl) n.className = cl; if (text != null) n.textContent = text; return n; };
+  const hm = (m) => (m >= 60 ? Math.floor(m / 60) + ' h ' : '') + String(m % 60).padStart(m >= 60 ? 2 : 1, '0') + ' min';
+  const hora12 = (h) => { const [a, b] = h.split(':').map(Number); return `${((a + 11) % 12) + 1}:${String(b).padStart(2, '0')} ${a < 12 ? 'a. m.' : 'p. m.'}`; };
+  const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  dash.onData(() => {
+    const d = dash.data('demoradas');
+    if (d.status === 'loading') return;
+    if (d.status !== 'ok' || !d.data.length) { card.hidden = true; return; }
+    card.hidden = false;
+    const r = d.data[0], sup = EF.sup();
+    const f = new Date(r.fecha + 'T12:00:00');
+    document.getElementById('dm-title').textContent = `Móviles demoradas en evento iniciado · ${hora12(r.corte)} del ${DIAS[f.getDay()]} ${r.fecha.slice(8)}/${r.fecha.slice(5, 7)}` + (sup === 'Todos' ? '' : ' · ' + sup);
+    const filas = r.demoradas.filter((x) => sup === 'Todos' || x.supervisor === sup);
+    const porSup = d3.rollups(filas, (v) => v.length, (x) => x.supervisor).sort((a, b) => b[1] - a[1]);
+    res.replaceChildren(node('span', 'dm-total', `${filas.length} demorada${filas.length === 1 ? '' : 's'}`),
+      node('span', 'ef-note', `de ${r.iniciadas} actividades en evento iniciado`),
+      ...porSup.map(([s, n]) => { const c = node('span', 'dm-chip', s + ' '); c.append(node('b', null, String(n))); return c; }));
+    if (!filas.length) { lista.replaceChildren(node('div', 'dm-ok', '✓ Ninguna móvil demorada en este corte.')); return; }
+    const max = d3.max(filas, (x) => x.exceso);
+    const t = node('table', 'dm-tabla'), th = node('tr');
+    [['#', ''], ['Móvil', ''], ['Actividad', ''], ['Orden', 'opc'], ['Inició', 'n'], ['Lleva', 'n'], ['Límite', 'n opc'], ['Pasado del límite', '']]
+      .forEach(([h, c]) => th.append(node('th', c, h)));
+    t.append(node('thead')); t.tHead.append(th); const tb = node('tbody'); t.append(tb);
+    filas.forEach((x, i) => {
+      const tr = node('tr');
+      tr.append(node('td', 'n', String(i + 1)));
+      const m = node('td', null, x.tecnico); m.append(node('small', null, x.supervisor)); tr.append(m);
+      tr.append(node('td', null, x.tipo)); tr.append(node('td', 'opc', x.orden));
+      tr.append(node('td', 'n', hora12(x.inicio))); tr.append(node('td', 'n', hm(x.minutos))); tr.append(node('td', 'n opc', hm(x.limite)));
+      const e = node('td'), w = node('div', 'dm-exc'), b = node('div', 'dm-bar' + (x.exceso < 30 ? ' leve' : ''));
+      b.style.width = Math.max(6, 90 * x.exceso / max) + 'px'; w.append(b, node('span', null, '+' + hm(x.exceso))); e.append(w); tr.append(e);
+      tb.append(tr);
+    });
+    lista.replaceChildren(t);
+  });
+})();
+</script>
 <script>
 (() => {
   const el = document.getElementById('tp-grid');
