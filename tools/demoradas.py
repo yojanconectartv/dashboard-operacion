@@ -10,10 +10,10 @@ import sys
 
 from tools.cruce_razones import _nombre
 
-# Límite en minutos por tipo de actividad (Yojan, 26/12/2026): toda instalación (HFC, FTTH o Brownfield/migración) 2 h;
-# todo mantenimiento o postventa 1 h. El resto, cerca del 80 % de lo que tardan las completadas en diciembre.
-LIMITES = {'INSTALACIONES FTTH': 120, 'Instalaciones': 120, 'MIGRACION FTTH': 120,
-           'MANTENIMIENTO FTTH': 60, 'Arreglos': 60, 'POSTVENTA FTTH': 60, 'Post Venta': 60,
+# Límite en minutos por tipo de actividad (Yojan, 26/12/2026): toda instalación (HFC, FTTH o Brownfield/migración) 2 h 30;
+# todo mantenimiento o postventa (incluye Arreglos HFC) 1 h 30. El resto, cerca del 80 % de lo que tardan las completadas en diciembre.
+LIMITES = {'INSTALACIONES FTTH': 150, 'Instalaciones': 150, 'MIGRACION FTTH': 150,
+           'MANTENIMIENTO FTTH': 90, 'Arreglos': 90, 'POSTVENTA FTTH': 90, 'Post Venta': 90,
            'Traslados': 180, 'TRASLADO FTTH': 120, 'Desconexiones': 30, 'Actividades de Almacen': 60, 'Almuerzo': 75,
            'Capacitacion': 120}
 LIMITE_OTROS = 120
