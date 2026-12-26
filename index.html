@@ -25,7 +25,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .web-foot { text-align: center; font-size: 11.5px; color: var(--color-fg-muted); margin-top: 14px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script>window.DASH_VERSION = "25-12-2026_0722_PM";</script>
+<script>window.DASH_VERSION = "25-12-2026_0727_PM";</script>
 <script>/* Capa mínima que imita la API "dash" del dashboard para la versión web pública.
    Carga los datos de data/<id>.json y vuelve a dibujar cuando cambian los filtros. */
 (function () {
@@ -268,6 +268,18 @@ button.mt-row:hover { background: var(--ef-tint); }
 .ds-day b { display: block; border-radius: 3px; font-weight: var(--cds-font-weight-medium); padding: 0; }
 .ds-day b.ok { background: rgba(31,138,76,.16); color: var(--color-ok); } .ds-day b.warn { background: rgba(183,121,31,.18); color: var(--color-warn); } .ds-day b.bad { background: rgba(192,57,43,.14); color: var(--color-bad); }
 .ds-dn { font-size: 10.5px; }
+.tp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1000px) { .tp-grid { grid-template-columns: minmax(0, 1fr); } }
+.tp-col { border: 1px solid rgba(0, 40, 70, .22); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.tp-col h3 { margin: 0 0 4px; font-size: 13px; font-weight: var(--cds-font-weight-medium); padding-bottom: 4px; border-bottom: 1px solid var(--color-border-line); }
+.tp-col ol { list-style: none; margin: 0; padding: 0; }
+.tp-col li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid rgba(0, 40, 70, .06); font-size: 12.5px; }
+.tp-col li:last-child { border-bottom: 0; }
+.tp-n { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.tp-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-t small { display: block; color: var(--color-fg-muted); font-size: 11px; }
+.tp-v { text-align: right; font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-v small { display: block; color: var(--color-fg-muted); font-size: 11px; font-weight: 400; }
 .ds-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 3px; border-bottom: 1px solid var(--color-border-line); margin-bottom: 2px; }
 .ds-head .ds-big { order: 2; } .ds-head .ds-sub { order: 3; margin-left: auto; }
 .ds-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--color-fg-muted); }
@@ -348,10 +360,10 @@ button.mt-row:hover { background: var(--ef-tint); }
     <div class="ds-list" id="ds-list" data-source="diario"></div>
   </section>
 
-  <section class="ef-card" id="equipo">
-    <div class="ef-card-head"><h2><span class="ef-ic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v11M8.5 21L12 10l3.5 11M9.6 17h4.8"/><circle cx="12" cy="7.5" r="1.5"/><path d="M8.6 4.2a5 5 0 0 0 0 6.6M15.4 4.2a5 5 0 0 1 0 6.6M6 2a8.5 8.5 0 0 0 0 11M18 2a8.5 8.5 0 0 1 0 11"/></svg></span>Equipo de supervisores</h2><span class="ef-note">Señal = efectividad del mes (5 rayas = 100 %) · azul: cumple la meta · gris: por debajo · toca uno para filtrar</span></div>
-    <div class="ef-mtot" id="mt-tot" data-source="cumplimiento"></div>
-    <div class="ef-team" id="c-team" data-source="resumen cumplimiento"></div>
+  <section class="ef-card" id="top10">
+    <h2 id="tp-title">Top 10 móviles</h2>
+    <p class="ef-note">Del mes y supervisor elegidos. Más efectivas: con 30 o más órdenes asignadas. Peor calidad: con 20 o más completadas.</p>
+    <div class="tp-grid" id="tp-grid" data-source="tecnicos fact_tecnicos"></div>
   </section>
 
   <section class="ef-grid3">
@@ -493,7 +505,6 @@ window.EF = {
 
 <script>
 const chips = document.getElementById('ef-chips');
-document.getElementById('c-team').addEventListener('click', (e) => { const b = e.target.closest('button[data-sup]'); if (b) dash.setParams({sup: EF.sup() === b.dataset.sup ? 'Todos' : b.dataset.sup}); });
 chips.addEventListener('click', (e) => { const b = e.target.closest('button[data-sup]'); if (b) dash.setParams({sup: b.dataset.sup}); });
 const mesesEl = document.getElementById('ef-meses');
 mesesEl.addEventListener('click', (e) => { const b = e.target.closest('button[data-mes]'); if (!b) return; const r = dash.data('resumen'); const sup = EF.sup(); const ok = r.status === 'ok' && r.data.some((d) => d.mes === b.dataset.mes && d.supervisor === sup); dash.setParams(ok ? {mes: b.dataset.mes} : {mes: b.dataset.mes, sup: 'Todos'}); });
@@ -535,39 +546,6 @@ dash.onData(() => {
   } else { ['source', 'field', 'where'].forEach((k) => delete tiles[5].dataset[k]); tiles[5].textContent = '—'; n6.append('Sin datos de presupuesto este mes'); }
   const seg = (id, v, meta) => { const el = document.getElementById(id); el.replaceChildren(...d3.range(20).map((i) => { const x = document.createElement('i'); if ((i + 0.5) / 20 <= v) x.className = 'on'; if (Math.floor(meta * 20) === i) x.classList.add('ref'); return x; })); };
   seg('t-ef-seg', row.efectividad, EF.META_EF); seg('t-cal-seg', row.calidad, EF.META_CAL);
-  const team = document.getElementById('c-team'); team.replaceChildren();
-  const cud = dash.data('cumplimiento'); const cu = cud.status === 'ok' ? cud.data.filter((x) => x.mes === mes) : [];
-  r.data.filter((d) => d.mes === mes && d.supervisor !== 'Todos').sort((a, b) => b.efectividad - a.efectividad).forEach((d) => {
-    const b = document.createElement('button'); b.className = 'ef-mem'; b.setAttribute('aria-pressed', String(d.supervisor === sup)); b.dataset.sup = d.supervisor;
-    const v = document.createElement('span'); v.className = 'v'; EF.mark(v, 'resumen', 'efectividad', {mes: d.mes, supervisor: d.supervisor}); v.textContent = EF.pct0(d.efectividad);
-    const cap = document.createElement('span'); cap.className = 'ef-sig' + (d.efectividad >= EF.META_EF ? ' ok' : ''); cap.title = 'Señal: efectividad ' + EF.pct(d.efectividad);
-    const lit = Math.max(1, Math.round(d.efectividad * 5));
-    for (let i = 0; i < 5; i++) { const bar = document.createElement('i'); bar.style.height = (30 + i * 17.5) + '%'; if (i < lit) bar.className = 'on'; cap.appendChild(bar); }
-    const av = document.createElement('span'); av.className = 'ef-tw'; av.innerHTML = EF.TOWER;
-    const n = document.createElement('span'); n.className = 'n'; n.textContent = d.supervisor;
-    const s = document.createElement('span'); s.className = 's'; s.textContent = 'Calidad ' + EF.pct0(d.calidad);
-    b.append(v, cap, av, n, s);
-    const cm = cu.find((x) => x.supervisor === d.supervisor);
-    if (cm) {
-      const g = document.createElement('span'); g.className = 'g';
-      const l1 = document.createElement('span'); l1.textContent = 'Meta ' + EF.money(cm.meta);
-      const l2 = document.createElement('span'); l2.textContent = 'Fact. ' + EF.money(cm.facturado) + ' · ' + EF.pct0(cm.pct);
-      const l3 = document.createElement('span'); l3.className = 'pj ef-' + (cm.pct_proy >= 1 ? 'ok' : cm.pct_proy >= 0.95 ? 'warn' : 'bad');
-      l3.textContent = cm.dias ? 'Proy. ' + EF.money(cm.proyeccion) + ' · ' + EF.pct0(cm.pct_proy) : 'Sin facturación aún';
-      g.append(l1, l2, l3); b.appendChild(g);
-    }
-    team.appendChild(b);
-  });
-  const mtot = document.getElementById('mt-tot'); mtot.replaceChildren();
-  const ct = cu.find((x) => x.supervisor === 'Todos');
-  if (ct) {
-    const st = ct.pct_proy >= 1 ? 'ok' : ct.pct_proy >= 0.95 ? 'warn' : 'bad';
-    const a1 = document.createElement('span'); a1.innerHTML = ''; a1.append('Facturación del mes: ');
-    const b1 = document.createElement('b'); b1.textContent = EF.money(ct.facturado); a1.append(b1, ' de ' + EF.money(ct.meta) + ' (' + EF.pct0(ct.pct) + ')');
-    const a2 = document.createElement('span'); a2.className = 'pj ef-' + st; a2.textContent = ct.dias ? 'Proyección al cierre ' + EF.money(ct.proyeccion) + ' · ' + EF.pct0(ct.pct_proy) : 'Sin facturación aún';
-    const a3 = document.createElement('span'); a3.className = 'dh'; a3.textContent = 'Día hábil ' + ct.dias + ' de ' + ct.habiles;
-    mtot.append(a1, a2, a3);
-  }
   const se = EF.state(row.efectividad, EF.META_EF), sc = EF.state(row.calidad, EF.META_CAL);
   const p1 = document.getElementById('t-ef-pill'), p2 = document.getElementById('t-cal-pill');
   p1.className = 'ef-pill ef-' + se; p1.textContent = EF.label(se);
@@ -937,6 +915,41 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 
 <script>
 (() => {
+  const el = document.getElementById('tp-grid');
+  const node = (tag, cl, text) => { const n = document.createElement(tag); if (cl) n.className = cl; if (text != null) n.textContent = text; return n; };
+  const corto = (s) => (s || '').split(' ').slice(0, 2).join(' ');
+  function columna(titulo, filas, valor, detalle, clase) {
+    const c = node('div', 'tp-col'); c.append(node('h3', null, titulo));
+    const ol = node('ol');
+    if (!filas.length) ol.append(node('li', 'ef-note', 'Sin datos.'));
+    filas.forEach((f, i) => {
+      const li = node('li'); li.append(node('span', 'tp-n', String(i + 1)));
+      const t = node('span', 'tp-t', f.tecnico); t.title = f.tecnico; t.append(node('small', null, f.supervisor)); li.append(t);
+      const v = node('span', 'tp-v', valor(f)); if (clase) v.classList.add(clase(f)); v.append(node('small', null, detalle(f))); li.append(v);
+      ol.append(li);
+    });
+    c.append(ol); return c;
+  }
+  dash.onData(() => {
+    const t = dash.data('tecnicos'), f = dash.data('fact_tecnicos');
+    if (t.status === 'loading') return;
+    if (t.status !== 'ok') { EF.fail(el); return; }
+    const mes = EF.mes(), sup = EF.sup();
+    document.getElementById('tp-title').textContent = 'Top 10 móviles' + (sup === 'Todos' ? '' : ' · ' + sup);
+    const tec = t.data.filter((x) => x.mes === mes && (sup === 'Todos' || x.supervisor === sup));
+    const efect = tec.filter((x) => x.total >= 30).sort((a, b) => b.efectividad - a.efectividad || b.total - a.total).slice(0, 10);
+    const cal = tec.filter((x) => x.completadas >= 20).sort((a, b) => a.calidad - b.calidad || b.garantias - a.garantias).slice(0, 10);
+    const fac = f.status === 'ok' ? f.data.filter((x) => x.mes === mes && (sup === 'Todos' || x.supervisor === sup)).sort((a, b) => b.valor - a.valor).slice(0, 10) : [];
+    el.replaceChildren(
+      columna('Las más efectivas', efect, (x) => EF.pct(x.efectividad), (x) => `${EF.num(x.completadas)} de ${EF.num(x.total)}`, (x) => 'ef-' + EF.state(x.efectividad, EF.META_EF)),
+      columna('Las de peor calidad', cal, (x) => EF.pct(x.calidad), (x) => `${EF.num(x.garantias)} garantías`, (x) => 'ef-' + EF.state(x.calidad, EF.META_CAL)),
+      columna('Las que más facturan', fac, (x) => EF.money(x.valor), (x) => `${EF.num(x.ordenes)} órdenes`));
+  });
+})();
+</script>
+
+<script>
+(() => {
   const el = document.getElementById('ds-list');
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, at) => { const n = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
@@ -1019,7 +1032,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
 })();
 </script>
 
-<p class="web-foot">Actualizado el 25/12/2026 07:22 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
+<p class="web-foot">Actualizado el 25/12/2026 07:27 PM (hora de Colombia) · Datos del Excel de seguimiento de la operación</p>
 </div>
 </body>
 </html>
