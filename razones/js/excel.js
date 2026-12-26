@@ -1,5 +1,5 @@
 // Excel de "Razonadas en OFS" (cruce diario de OFS contra la app: todas las órdenes razonadas).
-import { RAZONES } from './razones.js?v=20261226b';
+import { RAZONES } from './razones.js?v=20261226c';
 
 const texto = ofs => (ofs ? RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs : '');
 const fecha = iso => (iso ? iso.split('-').reverse().join('/') : null);

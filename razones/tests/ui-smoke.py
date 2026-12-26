@@ -170,6 +170,19 @@ async def main():
                     tr = await pg.inner_text('#lista'); assert 'Pedro Ríos' in tr and 'Juan Andrés Salcedo' not in tr, tr
                     await pg.click('[data-sup="todos"]'); await pg.wait_for_timeout(200)
                     await pg.screenshot(path=f'{OUT}/admin-reg-act.png')
+                    # Buscar por nombre o cédula en todos los registros (también pendientes e inactivos), sin perder el foco.
+                    await pg.click('#qreg'); await pg.keyboard.type('pedro')
+                    await pg.wait_for_timeout(200)
+                    tb = await pg.inner_text('#lista')
+                    assert 'Pedro Ríos' in tb and 'Pedro Pendiente' in tb and 'Juan Andrés Salcedo' not in tb, tb
+                    assert await pg.evaluate("document.activeElement.id") == 'qreg', 'el buscador perdió el foco'
+                    await pg.fill('#qreg', '1.110.000.002'); await pg.wait_for_timeout(200)
+                    tb = await pg.inner_text('#lista'); assert 'Juan Andrés Salcedo' in tb and 'Pedro' not in tb, tb
+                    await pg.screenshot(path=f'{OUT}/admin-reg-buscar.png')
+                    await pg.fill('#qreg', 'zzz'); await pg.wait_for_timeout(200)
+                    assert 'Nadie con ese nombre o cédula' in await pg.inner_text('#lista')
+                    await pg.fill('#qreg', ''); await pg.wait_for_timeout(200)
+                    assert 'Pedro Pendiente' not in await pg.inner_text('#lista'), 'sin búsqueda vuelve a la pestaña Activos'
                     await pg.locator('[data-opciones]').first.click(); await pg.wait_for_timeout(200)
                     pg.on('dialog', lambda d: errores.append('usó ventana del navegador: ' + d.message))
                     await pg.click('[data-clave]'); await pg.wait_for_timeout(200)

@@ -1,15 +1,15 @@
 // Pantalla de Yojan: aprobar registros, cambiar rol, desactivar y cambiar contraseña.
 // Yojan también usa las pantallas de encargado (pestaña extra "Registros").
-import { sb } from './sesion.js?v=20261226b';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261226b';
-import { hace } from './logica.js?v=20261226b';
-import * as encargado from './encargado.js?v=20261226b';
-import { agruparPorSupervisor } from './cola.js?v=20261226b';
-import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261226b';
+import { sb } from './sesion.js?v=20261226c';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261226c';
+import { hace } from './logica.js?v=20261226c';
+import * as encargado from './encargado.js?v=20261226c';
+import { agruparPorSupervisor, buscarUsuarios } from './cola.js?v=20261226c';
+import { filasDesdeTabla, planCambios, tablaDesdeCSV } from './supervisores.js?v=20261226c';
 
 const ROLES = [['tecnico', 'Técnico'], ['supervisor', 'Supervisor'], ['interventor', 'Interventor'], ['backoffice', 'Back office']];
 const nombreRol = r => (ROLES.find(x => x[0] === r) ?? [r, 'Administrador'])[1];
-let yo, vista = 'pend', filtroSupReg = 'todos';
+let yo, vista = 'pend', filtroSupReg = 'todos', buscaReg = '';
 
 export function iniciar(perfil) {
   yo = perfil;
@@ -29,6 +29,7 @@ async function registros() {
   const app = pintar(`${cabecera({ sub: `${yo.nombre} · Administrador`, titulo: 'Registros' })}
     <div class="cuerpo">${encargado.pestanas('reg')}
       <button class="btn sec" id="cambiarSup">Cambiar supervisores con archivo</button>
+      <input type="search" id="qreg" placeholder="Buscar por nombre o cédula" value="${esc(buscaReg)}" autocomplete="off">
       <div class="pestanas" id="vis"></div><div id="lista" class="cuerpo tablero" style="padding:0"><p class="vacio">Cargando…</p></div>
       <button class="btn plano" id="reiniciar" style="margin-top:16px">Reiniciar la aplicación desde cero…</button></div>`);
   encargado.conectarPestanas(app);
@@ -38,20 +39,27 @@ async function registros() {
     .select('id,cedula,nombre,celular,rol,estado,supervisor_id,supervisor_nombre,creado_en').neq('id', yo.id).order('creado_en', { ascending: false });
   if (error) { app.querySelector('#lista').innerHTML = `<div class="aviso rojo">${esc(mensajeError(error))}</div>`; return; }
   const nombre = id => data.find(u => u.id === id)?.nombre;
-  const pend = data.filter(u => u.estado === 'pendiente');
-  const act = data.filter(u => u.estado === 'activo');
-  const otros = data.filter(u => u.estado === 'rechazado' || u.estado === 'inactivo');
+  app.querySelector('#vis').onclick = ev => { if (ev.target.dataset.v) { vista = ev.target.dataset.v; pintarLista(); } };
+  app.querySelector('#qreg').oninput = ev => { buscaReg = ev.target.value; pintarLista(); };
+  pintarLista();
+
+  // Con búsqueda se buscan todos los registros (pendientes, activos e inactivos); sin búsqueda, la pestaña elegida.
+  function pintarLista() {
+  const vistos = buscarUsuarios(data, buscaReg);
+  const pend = vistos.filter(u => u.estado === 'pendiente');
+  const act = vistos.filter(u => u.estado === 'activo');
+  const otros = vistos.filter(u => u.estado === 'rechazado' || u.estado === 'inactivo');
+  const buscando = !!buscaReg.trim();
   app.querySelector('#vis').innerHTML = [['pend', `Pendientes (${pend.length})`], ['act', `Activos (${act.length})`], ['otros', `Inactivos (${otros.length})`]]
-    .map(([k, t]) => `<button data-v="${k}" class="${k === vista ? 'on' : ''}">${t}</button>`).join('');
-  app.querySelector('#vis').onclick = ev => { if (ev.target.dataset.v) { vista = ev.target.dataset.v; registros(); } };
-  const lista = { pend, act, otros }[vista];
+    .map(([k, t]) => `<button data-v="${k}" class="${k === vista && !buscando ? 'on' : ''}">${t}</button>`).join('');
+  const lista = buscando ? vistos : { pend, act, otros }[vista];
   // Técnicos agrupados por su supervisor; supervisores, interventores y back office en "Encargados".
   const conGrupo = lista.map(u => ({ ...u, supervisor: u.rol === 'tecnico' ? (u.supervisor_nombre ?? nombre(u.supervisor_id) ?? null) : 'Encargados' }));
   const grupos = agruparPorSupervisor(conGrupo, 'Encargados');
   if (filtroSupReg !== 'todos' && !grupos.some(g => g.supervisor === filtroSupReg)) filtroSupReg = 'todos';
   const tarjeta = u => `
     <div class="tarjeta compacta mini" data-id="${u.id}">
-      <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}</span></div>
+      <div class="entre"><div class="tit">${esc(u.nombre)}</div><span class="chip ${u.estado === 'activo' ? 'ok' : u.estado === 'pendiente' ? 'pend' : 'no'}">${esc(nombreRol(u.rol))}${u.estado === 'activo' ? '' : ` · ${u.estado === 'pendiente' ? 'Pendiente' : 'Inactivo'}`}</span></div>
       <div class="meta">${[`C.C. ${esc(u.cedula)}`, esc(u.celular ?? ''), hace(u.creado_en)].filter(Boolean).join(' · ')}</div>
       ${u.estado === 'pendiente' ? '' : '<button class="btn plano opciones" data-opciones>Opciones</button>'}
       <div class="acciones" ${u.estado === 'pendiente' ? '' : 'hidden'}>
@@ -71,9 +79,10 @@ async function registros() {
   app.querySelector('#lista').innerHTML = lista.length ? chips + grupos.filter(g => filtroSupReg === 'todos' || g.supervisor === filtroSupReg).map(g => `
       <section class="grupo"><h2 class="grupo-sup">${esc(g.supervisor)} <span>· ${g.filas.length}</span></h2>
         <div class="grupo-lista">${g.filas.map(tarjeta).join('')}</div></section>`).join('')
-    : '<p class="vacio">No hay registros aquí.</p>';
+    : `<p class="vacio">${buscando ? 'Nadie con ese nombre o cédula.' : 'No hay registros aquí.'}</p>`;
+  }
   app.querySelector('#lista').onclick = async ev => {
-    const c = ev.target.closest('[data-sup]'); if (c) { filtroSupReg = c.dataset.sup; return registros(); }
+    const c = ev.target.closest('[data-sup]'); if (c) { filtroSupReg = c.dataset.sup; return pintarLista(); }
     const t = ev.target.closest('.tarjeta'); if (!t) return;
     if ('opciones' in ev.target.dataset) { const acc = t.querySelector('.acciones'); acc.hidden = !acc.hidden; ev.target.textContent = acc.hidden ? 'Opciones' : 'Ocultar opciones'; return; }
     const err = t.querySelector('.err'); err.style.color = '';

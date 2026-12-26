@@ -52,3 +52,13 @@ export async function traerTodas(pagina, tanda = 1000) {
     if (data.length < tanda) return [...porId.values()];
   }
 }
+
+// Buscar en Registros: por nombre (todas las palabras, sin tildes ni mayúsculas) o por cédula (con o sin puntos).
+export function buscarUsuarios(usuarios, texto) {
+  const q = plano(texto).trim();
+  if (!q) return usuarios;
+  const digitos = q.replace(/[\s.,]/g, '');
+  if (/^\d+$/.test(digitos)) return usuarios.filter(u => String(u.cedula ?? '').includes(digitos));
+  const palabras = q.split(/\s+/);
+  return usuarios.filter(u => { const n = plano(u.nombre); return palabras.every(p => n.includes(p)); });
+}

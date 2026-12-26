@@ -1,5 +1,5 @@
 // Ayudantes de pantalla compartidos.
-import { LOGO } from './config.js?v=20261226b';
+import { LOGO } from './config.js?v=20261226c';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

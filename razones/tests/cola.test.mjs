@@ -56,3 +56,19 @@ test('traerTodas: pide tandas hasta el final y no repite filas', async () => {
   assert.deepEqual(pedidos, [[0, 999], [1000, 1999], [2000, 2999]]);
   await assert.rejects(traerTodas(async () => ({ data: null, error: new Error('x') })), /x/);
 });
+
+test('buscar registros por nombre (sin tildes, en cualquier orden) o por cédula', async () => {
+  const { buscarUsuarios } = await import('../js/cola.js');
+  const us = [
+    { id: 1, nombre: 'Juan Andrés Salcedo', cedula: '1110000002' },
+    { id: 2, nombre: 'Pedro Ríos', cedula: '1110000009' },
+    { id: 3, nombre: 'Andrea Ríos Salcedo', cedula: '93123456' },
+  ];
+  assert.deepEqual(buscarUsuarios(us, 'andres').map(u => u.id), [1]);
+  assert.deepEqual(buscarUsuarios(us, 'RIOS').map(u => u.id), [2, 3]);
+  assert.deepEqual(buscarUsuarios(us, 'salcedo juan').map(u => u.id), [1]);
+  assert.deepEqual(buscarUsuarios(us, '93123').map(u => u.id), [3]);
+  assert.deepEqual(buscarUsuarios(us, '1.110.000.009').map(u => u.id), [2]);
+  assert.deepEqual(buscarUsuarios(us, '  ').map(u => u.id), [1, 2, 3]);
+  assert.deepEqual(buscarUsuarios(us, 'zz').map(u => u.id), []);
+});
