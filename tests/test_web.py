@@ -70,6 +70,9 @@ def test_efectividad_diaria_por_supervisor(sitio):
             assert x in t, x
         assert page.locator('#dia-sup .ds-row').first.locator('.ds-day b').count() == 2
         assert page.locator('#dia-sup .ds-row').first.locator('circle').count() == 2
+        svgt = page.locator('#dia-sup .ds-row').first.locator('svg text').all_text_contents()
+        assert svgt == ['45', '5', '54', '6'], svgt  # cantidades de OK y razonadas en la misma gráfica
+        assert page.locator('#dia-sup .ds-row').first.locator('rect').count() == 4
         page.locator('#dia-sup .ds-day').first.hover(); page.wait_for_timeout(100)
         assert '50 visitas: 45 OK · 5 razonadas' in page.locator('#dia-sup .ef-tip').first.inner_text()
         page.evaluate("dash.setParams({sup: 'William Reina'})"); page.wait_for_timeout(300)

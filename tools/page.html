@@ -265,8 +265,8 @@ button.mt-row:hover { background: var(--ef-tint); }
 
   <section class="ef-card" id="dia-sup">
     <h2 id="ds-title">Efectividad diaria por supervisor</h2>
-    <p class="ef-note">De mejor a peor efectividad del mes. Línea: efectividad de cada día frente a la meta. Casillas: día, efectividad del día y dinero facturado ese día (millones). El dinero llega con un día de atraso. Toca una casilla para ver las visitas.</p>
-    <div class="ds-legend"><span><i class="ds-line"></i>Efectividad del día</span><span><i class="ds-meta"></i>Meta</span><span><i style="background:rgba(31,138,76,.16)"></i>En meta</span><span><i style="background:rgba(183,121,31,.18)"></i>Cerca</span><span><i style="background:rgba(192,57,43,.14)"></i>Por debajo</span></div>
+    <p class="ef-note">De mejor a peor efectividad del mes. Arriba, la efectividad de cada día frente a la meta; abajo, las visitas OK y razonadas de cada día con su cantidad. Casillas: día, efectividad del día y dinero facturado ese día (millones). El dinero llega con un día de atraso. Toca una casilla para ver las visitas.</p>
+    <div class="ds-legend"><span><i class="ds-line"></i>Efectividad del día</span><span><i class="ds-meta"></i>Meta</span><span><i style="background:#0f7fb0"></i>Visitas OK</span><span><i style="background:#b9c6d0"></i>Razonadas</span><span><i style="background:rgba(31,138,76,.16)"></i>En meta</span><span><i style="background:rgba(183,121,31,.18)"></i>Cerca</span><span><i style="background:rgba(192,57,43,.14)"></i>Por debajo</span></div>
     <div class="ds-list" id="ds-list" data-source="diario"></div>
   </section>
 
@@ -865,20 +865,33 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
   const node = (tag, cl, text) => { const n = document.createElement(tag); if (cl) n.className = cl; if (text != null) n.textContent = text; return n; };
   const mill = (v) => (v / 1e6).toLocaleString('es-CO', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   const p0 = (v) => Math.round(v * 100) + '%';
-  // Línea de efectividad diaria (40 % a 100 %) con la meta punteada; un punto por día, centrado sobre su casilla.
-  function linea(dias, mp, W) {
-    const H = 64, n = dias.length, cw = W / n, y = (v) => H - 4 - (Math.max(0.4, Math.min(1, v)) - 0.4) / 0.6 * (H - 8);
+  // Una sola gráfica con dos franjas sobre los mismos días:
+  // arriba, la línea de efectividad (40 % a 100 %) con la meta punteada; abajo, barras de visitas OK (azul) y razonadas (gris) con sus cantidades.
+  function grafica(dias, mp, W, maxV) {
+    const HL = 60, gap = 8, HB = 78, H = HL + gap + HB, n = dias.length, cw = W / n;
+    const y = (v) => HL - 4 - (Math.max(0.4, Math.min(1, v)) - 0.4) / 0.6 * (HL - 8);
     const svg = sv('svg', {width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true'});
     svg.append(sv('line', {x1: 0, x2: W, y1: y(EF.META_EF), y2: y(EF.META_EF), stroke: 'var(--cds-chart-reference)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}));
     const pts = dias.map((d, i) => mp.has(d) ? [i * cw + cw / 2, y(mp.get(d).efectividad)] : null).filter(Boolean);
     if (pts.length > 1) {
-      svg.append(sv('path', {d: `M${pts[0][0]},${H}` + pts.map((p) => `L${p[0]},${p[1]}`).join('') + `L${pts[pts.length - 1][0]},${H}Z`, fill: 'rgba(15,127,176,.08)'}));
+      svg.append(sv('path', {d: `M${pts[0][0]},${HL}` + pts.map((p) => `L${p[0]},${p[1]}`).join('') + `L${pts[pts.length - 1][0]},${HL}Z`, fill: 'rgba(15,127,176,.08)'}));
       svg.append(sv('path', {d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: '#0f7fb0', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
     }
     pts.forEach((p) => svg.append(sv('circle', {cx: p[0], cy: p[1], r: 2.8, fill: '#0f7fb0'})));
+    const base = H - 1, esc = (v) => maxV ? v / maxV * (HB - 14) : 0, bw = Math.min(26, cw - 10);
+    svg.append(sv('line', {x1: 0, x2: W, y1: base + 0.5, y2: base + 0.5, stroke: 'var(--cds-chart-axis)', 'stroke-width': 1}));
+    dias.forEach((d, i) => {
+      const r = mp.get(d); if (!r) return;
+      const ok = r.completadas, rz = r.no_completadas || 0, x = i * cw + (cw - bw) / 2, hO = esc(ok), hR = esc(rz);
+      svg.append(sv('rect', {x, y: base - hO, width: bw, height: hO, fill: '#0f7fb0'}));
+      svg.append(sv('rect', {x, y: base - hO - hR, width: bw, height: hR, fill: '#b9c6d0'}));
+      const tx = (txt, yy, fill) => { const t = sv('text', {x: x + bw / 2, y: yy, 'text-anchor': 'middle', fill, 'font-size': 11}); t.textContent = txt; svg.append(t); };
+      if (hO >= 14) tx(ok, base - 4, '#ffffff'); else tx(ok, base - hO - hR - 3, 'var(--color-fg)');
+      if (rz) tx(rz, hR >= 14 ? base - hO - 4 : base - hO - hR - (hO >= 14 ? 3 : 15), hR >= 14 ? '#3d4f5c' : 'var(--color-fg-muted)');
+    });
     return svg;
   }
-  function fila(g, dias, tip) {
+  function fila(g, dias, maxV) {
     const row = node('div', 'ds-row'); const t = EF.tip(row);
     const izq = node('div');
     const big = node('div', 'ds-big', EF.pct(g.ef)); big.style.color = EF.color(EF.state(g.ef, EF.META_EF));
@@ -887,7 +900,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
     row.append(izq, sc); el.append(row);
     const W = Math.max(sc.clientWidth, dias.length * 34); inn.style.width = W + 'px';
     const mp = new Map(g.rs.map((r) => [r.dia, r]));
-    inn.append(linea(dias, mp, W));
+    inn.append(grafica(dias, mp, W, maxV));
     const cel = node('div', 'ds-days'); cel.style.gridTemplateColumns = `repeat(${dias.length}, minmax(0, 1fr))`;
     dias.forEach((d) => {
       const r = mp.get(d), c = node('div', 'ds-day'), dd = new Date(d + 'T00:00:00Z');
@@ -916,8 +929,9 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
       const ok = d3.sum(rs, (x) => x.completadas), tot = d3.sum(rs, (x) => x.total);
       return {k, rs, ok, rz: d3.sum(rs, (x) => x.no_completadas || 0), v: d3.sum(rs, (x) => x.valor || 0), ef: tot ? ok / tot : 0};
     }).sort((a, b) => b.ef - a.ef);
+    const maxV = d3.max(rows, (x) => x.completadas + (x.no_completadas || 0));
     el.replaceChildren();
-    grupos.forEach((g) => fila(g, dias));
+    grupos.forEach((g) => fila(g, dias, maxV));
   }
   dash.onData(pintar);
   let ancho = 0; window.addEventListener('resize', () => { if (Math.abs(el.clientWidth - ancho) > 40) { ancho = el.clientWidth; pintar(); } });
