@@ -178,23 +178,25 @@ button.mt-row:hover { background: var(--ef-tint); }
 .ef-mtot:empty { display: none; }
 .ef-mtot b { color: var(--color-fg); font-weight: 600; }
 .ef-mtot .dh { margin-left: auto; font-size: 11.5px; }
-.ds-list { display: flex; flex-direction: column; }
-.ds-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--cds-gap-md); padding: var(--cds-pad-md) 0; border-top: 1px solid var(--color-border-line); position: relative; }
-.ds-row:first-child { border-top: 0; }
-.ds-name { font-weight: var(--cds-font-weight-medium); font-size: 15px; }
-.ds-big { font-size: 24px; font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ds-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
+@media (max-width: 1000px) { .ds-list { grid-template-columns: minmax(0, 1fr); } }
+.ds-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 0 4px; border-top: 1px solid var(--color-border-line); position: relative; min-width: 0; }
+.ds-name { font-weight: var(--cds-font-weight-medium); font-size: 13px; }
+.ds-big { font-size: 15px; font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .ds-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
 .ds-scroll { overflow-x: auto; min-width: 0; }
 .ds-in { min-width: 100%; }
 .ds-in svg { display: block; }
-.ds-days { display: grid; gap: 2px; margin-top: 4px; }
-.ds-day { text-align: center; font-size: 11px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); border-radius: 6px; cursor: default; outline-offset: 1px; }
-.ds-day b { display: block; border-radius: 4px; font-weight: var(--cds-font-weight-medium); padding: 1px 0; }
+.ds-days { display: grid; gap: 2px; margin-top: 2px; }
+.ds-day { text-align: center; font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); border-radius: 6px; cursor: default; outline-offset: 1px; }
+.ds-day b { display: block; border-radius: 3px; font-weight: var(--cds-font-weight-medium); padding: 0; }
 .ds-day b.ok { background: rgba(31,138,76,.16); color: var(--color-ok); } .ds-day b.warn { background: rgba(183,121,31,.18); color: var(--color-warn); } .ds-day b.bad { background: rgba(192,57,43,.14); color: var(--color-bad); }
+.ds-dn { font-size: 10.5px; }
+.ds-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ds-head .ds-big { order: 2; } .ds-head .ds-sub { order: 3; margin-left: auto; }
 .ds-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--color-fg-muted); }
 .ds-legend span { display: inline-flex; align-items: center; gap: 5px; } .ds-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .ds-legend i.ds-line { width: 14px; height: 2px; background: #0f7fb0; border-radius: 0; } .ds-legend i.ds-meta { width: 14px; height: 0; border-top: 1.5px dashed var(--cds-chart-reference); border-radius: 0; }
-@media (max-width: 700px) { .ds-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .sg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--g); }
 .sg-card { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-md) var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-sm); min-width: 0; }
 .sg-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--cds-gap-md); flex-wrap: wrap; }
@@ -868,7 +870,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
   // Una sola gráfica con dos franjas sobre los mismos días:
   // arriba, la línea de efectividad (40 % a 100 %) con la meta punteada; abajo, barras de visitas OK (azul) y razonadas (gris) con sus cantidades.
   function grafica(dias, mp, W, maxV) {
-    const HL = 60, gap = 8, HB = 78, H = HL + gap + HB, n = dias.length, cw = W / n;
+    const HL = 30, gap = 4, HB = 52, H = HL + gap + HB, n = dias.length, cw = W / n;
     const y = (v) => HL - 4 - (Math.max(0.4, Math.min(1, v)) - 0.4) / 0.6 * (HL - 8);
     const svg = sv('svg', {width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true'});
     svg.append(sv('line', {x1: 0, x2: W, y1: y(EF.META_EF), y2: y(EF.META_EF), stroke: 'var(--cds-chart-reference)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}));
@@ -878,7 +880,7 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
       svg.append(sv('path', {d: pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ',' + p[1]).join(''), fill: 'none', stroke: '#0f7fb0', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
     }
     pts.forEach((p) => svg.append(sv('circle', {cx: p[0], cy: p[1], r: 2.8, fill: '#0f7fb0'})));
-    const base = H - 1, esc = (v) => maxV ? v / maxV * (HB - 14) : 0, bw = Math.min(26, cw - 10);
+    const base = H - 1, esc = (v) => maxV ? v / maxV * (HB - 12) : 0, bw = Math.min(22, cw - 6);
     svg.append(sv('line', {x1: 0, x2: W, y1: base + 0.5, y2: base + 0.5, stroke: 'var(--cds-chart-axis)', 'stroke-width': 1}));
     dias.forEach((d, i) => {
       const r = mp.get(d); if (!r) return;
@@ -893,18 +895,18 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
   }
   function fila(g, dias, maxV) {
     const row = node('div', 'ds-row'); const t = EF.tip(row);
-    const izq = node('div');
+    const izq = node('div', 'ds-head');
     const big = node('div', 'ds-big', EF.pct(g.ef)); big.style.color = EF.color(EF.state(g.ef, EF.META_EF));
-    izq.append(node('div', 'ds-name', g.k), big, node('div', 'ds-sub', `${EF.num(g.ok)} OK · ${EF.num(g.rz)} razonadas`), node('div', 'ds-sub', EF.money(g.v) + ' en el mes'));
+    izq.append(node('span', 'ds-name', g.k), big, node('span', 'ds-sub', `${EF.num(g.ok)} OK · ${EF.num(g.rz)} razonadas · ${EF.money(g.v)} en el mes`));
     const sc = node('div', 'ds-scroll'), inn = node('div', 'ds-in'); sc.append(inn);
     row.append(izq, sc); el.append(row);
-    const W = Math.max(sc.clientWidth, dias.length * 34); inn.style.width = W + 'px';
+    const W = Math.max(sc.clientWidth, dias.length * 26); inn.style.width = W + 'px';
     const mp = new Map(g.rs.map((r) => [r.dia, r]));
     inn.append(grafica(dias, mp, W, maxV));
     const cel = node('div', 'ds-days'); cel.style.gridTemplateColumns = `repeat(${dias.length}, minmax(0, 1fr))`;
     dias.forEach((d) => {
       const r = mp.get(d), c = node('div', 'ds-day'), dd = new Date(d + 'T00:00:00Z');
-      c.append(node('div', null, String(dd.getUTCDate())));
+      c.append(node('div', 'ds-dn', String(dd.getUTCDate())));
       if (!r) { c.append(node('div', null, '·')); cel.append(c); return; }
       const b = node('b', EF.state(r.efectividad, EF.META_EF), p0(r.efectividad)); c.append(b, node('div', null, r.valor ? mill(r.valor) : '—'));
       const lines = [`${g.k} · ${dd.getUTCDate()}/${dd.getUTCMonth() + 1}`, `${EF.num(r.total)} visitas: ${EF.num(r.completadas)} OK · ${EF.num(r.no_completadas || 0)} razonadas`, `Efectividad ${EF.pct(r.efectividad)}`, `Facturado ${r.valor ? EF.money(r.valor) : 'sin datos aún'}`];
@@ -922,7 +924,10 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
     if (r.status !== 'ok') { EF.fail(el); return; }
     const mes = EF.mes(), sup = EF.sup();
     const rows = r.data.filter((x) => x.mes === mes && x.supervisor !== 'Todos' && (sup === 'Todos' || x.supervisor === sup));
-    document.getElementById('ds-title').textContent = 'Efectividad diaria por supervisor' + (sup === 'Todos' ? '' : ' · ' + sup);
+    const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const ds = rows.map((x) => x.dia).sort(), d0 = ds[0], d1 = ds[ds.length - 1];
+    const per = d0 ? ` · del ${+d0.slice(8)} al ${+d1.slice(8)} de ${MESES[+d1.slice(5, 7) - 1]}` : '';
+    document.getElementById('ds-title').textContent = 'Efectividad diaria por supervisor' + (sup === 'Todos' ? '' : ' · ' + sup) + per;
     if (!rows.length) { el.replaceChildren(node('p', 'ef-note', 'Sin datos de este mes.')); return; }
     const dias = [...new Set(rows.map((x) => x.dia))].sort();
     const grupos = d3.groups(rows, (x) => x.supervisor).map(([k, rs]) => {
