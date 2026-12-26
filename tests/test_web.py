@@ -66,9 +66,12 @@ def test_efectividad_diaria_por_supervisor(sitio):
         nombres = page.locator('#dia-sup .ds-name').all_inner_texts()
         assert nombres == ['Edwar Lozano', 'William Reina'], nombres  # de mejor a peor efectividad, sin "Todos"
         t = page.locator('#dia-sup').inner_text()
-        for x in ['59 OK', '23 razonadas', '69/31', '75/25', '$3,4', '$5,9', '90/10', '—']:
+        for x in ['59 OK', '23 razonadas', '69%', '75%', '3,4', '5,9', '90%', '—', '$9,3 M en el mes']:
             assert x in t, x
-        assert page.locator('#dia-sup .ds-card').first.locator('rect').count() == 4
+        assert page.locator('#dia-sup .ds-row').first.locator('.ds-day b').count() == 2
+        assert page.locator('#dia-sup .ds-row').first.locator('circle').count() == 2
+        page.locator('#dia-sup .ds-day').first.hover(); page.wait_for_timeout(100)
+        assert '50 visitas: 45 OK · 5 razonadas' in page.locator('#dia-sup .ef-tip').first.inner_text()
         page.evaluate("dash.setParams({sup: 'William Reina'})"); page.wait_for_timeout(300)
         assert page.locator('#dia-sup .ds-name').all_inner_texts() == ['William Reina']
         assert 'William Reina' in page.locator('#ds-title').inner_text()
