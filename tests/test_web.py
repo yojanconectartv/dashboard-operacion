@@ -100,14 +100,14 @@ def test_top10_moviles(sitio):
         assert page.locator('#equipo').count() == 0, 'quedó Equipo de supervisores'
         cols = page.locator('#top10 .tp-col')
         assert cols.count() == 3
-        assert [c.strip() for c in page.locator('#top10 .tp-col h3').all_inner_texts()] == ['Las más efectivas', 'Las de peor calidad', 'Las que más facturan']
+        assert [c.strip() for c in page.locator('#top10 .tp-col h3').all_inner_texts()] == ['Mejor efectividad', 'Mejor facturación', 'Baja calidad']
         for i in range(3):
             n = cols.nth(i).locator('li').count(); assert 1 <= n <= 10, n
         tec = [x for x in json.load(open(os.path.join(REPO, 'data/tecnicos.json'))) if x['mes'] == MES]
         mejor = max((x for x in tec if x['total'] >= 30), key=lambda x: (x['efectividad'], x['total']))
         peor = min((x for x in tec if x['completadas'] >= 20), key=lambda x: (x['calidad'], -x['garantias']))
         assert mejor['tecnico'] in cols.nth(0).locator('li').first.inner_text()
-        assert peor['tecnico'] in cols.nth(1).locator('li').first.inner_text()
+        assert peor['tecnico'] in cols.nth(2).locator('li').first.inner_text()
         page.evaluate("dash.setParams({sup: 'William Reina'})"); page.wait_for_timeout(300)
         assert set(t.strip() for t in page.locator('#top10 .tp-t small').all_inner_texts()) <= {'William Reina'}
         assert errores == []
