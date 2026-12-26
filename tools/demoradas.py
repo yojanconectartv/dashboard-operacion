@@ -38,7 +38,7 @@ def calcular(filas, fecha, corte, mapa, simular=False):
         if not ini or ini > c: continue
         if simular:
             if fin and fin <= c: continue
-        elif x.get('Estado', '').strip().lower() != 'iniciado':
+        elif not x.get('Estado', '').strip().lower().startswith(('iniciad', 'started')):
             continue
         vivas.append((x, ini))
     dem = []

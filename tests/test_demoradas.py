@@ -35,3 +35,9 @@ def test_sin_supervisor_conocido():
 def test_limites_de_yojan():
     assert all(LIMITES[t] == 150 for t in ('Instalaciones', 'INSTALACIONES FTTH', 'MIGRACION FTTH'))
     assert all(LIMITES[t] == 90 for t in ('Arreglos', 'MANTENIMIENTO FTTH', 'POSTVENTA FTTH', 'Post Venta'))
+
+
+def test_estado_iniciada_o_started_tambien_cuenta():
+    for e in ('Iniciada', 'Started', 'iniciado'):
+        assert calcular([fila('PEDRO RIOS', 'Arreglos', '06:00 AM', estado=e)], '2026-12-26', '09:10', MAPA)['iniciadas'] == 1
+    assert calcular([fila('PEDRO RIOS', 'Arreglos', '06:00 AM', estado='Pendiente')], '2026-12-26', '09:10', MAPA)['iniciadas'] == 0
