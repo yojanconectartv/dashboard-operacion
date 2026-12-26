@@ -113,3 +113,24 @@ def test_top10_moviles(sitio):
         assert errores == []
     finally:
         b.close(); p.stop()
+
+
+@pytest.mark.skipif(not os.path.exists(D3), reason='falta la copia local de d3')
+def test_demoradas_oculto_sin_datos_y_tabla_con_datos(sitio, tmp_path):
+    p, b, page, errores = abrir(sitio(DIARIO))
+    try:
+        page.wait_for_timeout(500)
+        assert page.locator('#demoradas').is_hidden() and errores == []
+    finally:
+        b.close(); p.stop()
+    dem = {'fecha': '2026-12-16', 'corte': '15:40', 'iniciadas': 56, 'demoradas': [
+        {'tecnico': 'MIGUEL ROJAS', 'supervisor': 'Darwin Suárez', 'tipo': 'Instalaciones', 'orden': '1', 'inicio': '10:59', 'minutos': 281, 'limite': 180, 'exceso': 101}]}
+    (tmp_path / 'datos' / 'demoradas.json').write_text(json.dumps(dem), encoding='utf-8')
+    p, b, page, errores = abrir(sitio(DIARIO))
+    try:
+        page.wait_for_selector('#dm-lista table', timeout=10000)
+        t = page.inner_text('#demoradas')
+        assert '3:40 p. m. del miércoles 16/12' in t and '1 demorada' in t and '+1 h 41 min' in t and 'Darwin Suárez' in t, t
+        assert errores == []
+    finally:
+        b.close(); p.stop()
