@@ -291,7 +291,7 @@ button.mt-row:hover { background: var(--ef-tint); }
     </div>
   </section>
 
-  <section class="ef-card" id="demoradas">
+  <section class="ef-card" id="demoradas" style="display:none">
     <h2 id="dm-title">Móviles demoradas en evento iniciado</h2>
     <p class="ef-note">Actividades en estado Iniciado en OFS que llevan más tiempo del límite de su tipo (instalaciones y traslados 3 h; postventa FTTH 2 h; mantenimiento, arreglos y post venta 1 h 30; almacén 1 h; almuerzo 1 h 15; desconexiones 30 min). Se actualiza a las 9:10 a. m., 2:40 p. m. y 3:40 p. m.</p>
     <div class="dm-resumen" id="dm-resumen"></div>
@@ -868,8 +868,8 @@ dash.onData(() => { pinned = null; tip.hide(); draw(); });
   dash.onData(() => {
     const d = dash.data('demoradas');
     if (d.status === 'loading') return;
-    if (d.status !== 'ok' || !d.data.length) { card.hidden = true; return; }
-    card.hidden = false;
+    if (d.status !== 'ok' || !d.data.length) { card.style.display = 'none'; return; }
+    card.style.display = '';
     const r = d.data[0], sup = EF.sup();
     const f = new Date(r.fecha + 'T12:00:00');
     document.getElementById('dm-title').textContent = `Móviles demoradas en evento iniciado · ${hora12(r.corte)} del ${DIAS[f.getDay()]} ${r.fecha.slice(8)}/${r.fecha.slice(5, 7)}` + (sup === 'Todos' ? '' : ' · ' + sup);
