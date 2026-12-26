@@ -59,7 +59,8 @@ drop index if exists public.solicitudes_orden_viva;
 create unique index if not exists solicitudes_orden_pendiente on public.solicitudes(orden, tecnico_id) where estado = 'pendiente';
 create index if not exists solicitudes_estado on public.solicitudes(estado, creado_en);
 alter table public.solicitudes enable row level security;
--- Tipo: 'razon' (con foto y captura/grabación; la ven todos los encargados) o 'gestion' (solo foto; solo back office).
+-- Tipo: 'razon' (con foto y captura/grabación; la ven y responden todos los encargados) o 'gestion' (solo foto;
+-- desde el 26/12/2026 la ven todos los encargados, pero solo back office la responde).
 alter table public.solicitudes add column if not exists tipo text not null default 'razon' check (tipo in ('razon','gestion'));
 alter table public.solicitudes alter column soporte_path drop not null;
 alter table public.solicitudes alter column soporte_tipo drop not null;
@@ -77,6 +78,8 @@ $$ select coalesce(mi_rol() = 'admin', false) $$;
 create or replace function public.es_backoffice() returns boolean language sql stable security definer set search_path = public as
 $$ select coalesce(mi_rol() in ('backoffice','admin'), false) $$;
 create or replace function public.puede_ver(p_tipo text) returns boolean language sql stable security definer set search_path = public as
+$$ select es_encargado() $$;
+create or replace function public.puede_responder(p_tipo text) returns boolean language sql stable security definer set search_path = public as
 $$ select case when p_tipo = 'gestion' then es_backoffice() else es_encargado() end $$;
 create or replace function public.es_tecnico() returns boolean language sql stable security definer set search_path = public as
 $$ select coalesce(mi_rol() = 'tecnico', false) $$;
@@ -142,7 +145,7 @@ create or replace function public.tomar(p_id bigint) returns json
 language plpgsql security definer set search_path = public as $$
 declare v solicitudes;
 begin
-  if not puede_ver((select tipo from solicitudes where id = p_id)) then raise exception 'No autorizado'; end if;
+  if not puede_responder((select tipo from solicitudes where id = p_id)) then raise exception 'No autorizado'; end if;
   update solicitudes set revisando_por = auth.uid(), revisando_desde = now()
    where id = p_id and estado = 'pendiente'
      and (revisando_por is null or revisando_por = auth.uid() or revisando_desde < now() - interval '5 minutes')
@@ -165,7 +168,7 @@ create or replace function public.responder(p_id bigint, p_autorizar boolean, p_
 language plpgsql security definer set search_path = public as $$
 declare v solicitudes; v_tipo text := (select tipo from solicitudes where id = p_id);
 begin
-  if not puede_ver(v_tipo) then raise exception 'No autorizado'; end if;
+  if not puede_responder(v_tipo) then raise exception 'No autorizado'; end if;
   if not p_autorizar and coalesce(trim(p_comentario), '') = '' then
     if v_tipo = 'gestion' then p_comentario := 'El cliente atiende: realiza la instalación.';
     else raise exception 'El comentario es obligatorio para rechazar'; end if;
@@ -220,10 +223,10 @@ end $$;
 
 revoke all on function public.registrar, public.tomar, public.soltar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.reporte_autorizaciones, public.mi_rol, public.es_encargado, public.es_admin,
-  public.es_tecnico, public.nombre_de, public.es_backoffice, public.puede_ver from public, anon;
+  public.es_tecnico, public.nombre_de, public.es_backoffice, public.puede_ver, public.puede_responder from public, anon;
 grant execute on function public.registrar, public.tomar, public.soltar, public.responder, public.aprobar_registro,
   public.cambiar_clave, public.mi_rol, public.es_encargado, public.es_admin, public.es_tecnico, public.nombre_de,
-  public.es_backoffice, public.puede_ver to authenticated;
+  public.es_backoffice, public.puede_ver, public.puede_responder to authenticated;
 grant execute on function public.reporte_autorizaciones to anon, authenticated;
 
 -- Lista de supervisores para el registro (lista fija de Ibagué).

@@ -85,9 +85,19 @@ async def main():
                     r = [c for c in await pg.evaluate('window.__llamadas') if c[1] == 'responder']
                     assert r and r[-1][2]['p_autorizar'] is False, r
                 if rol == 'supervisor':
-                    assert 'Orden 9600001' not in txt
+                    # Ve las gestiones, pero solo de lectura: no la toma ni la responde (eso es del back office).
+                    assert 'Orden 9600001' in txt, 'el supervisor no ve la gestión'
+                    await pg.click('[data-abrir="5"]'); await pg.wait_for_timeout(500)
+                    t = await pg.inner_text('#lista')
+                    assert 'La gestiona el back office' in t and 'No abre' in t and 'Foto de la fachada' in t, t
+                    assert await pg.locator('[data-resp]').count() == 0, 'el supervisor puede responder la gestión'
+                    assert not any(c[1] == 'tomar' and c[2] == {'p_id': 5} for c in await pg.evaluate('window.__llamadas')), 'tomó la gestión'
+                    await pg.screenshot(path=f'{OUT}/supervisor-gestion.png')
+                    await pg.click('[data-cerrar]'); await pg.wait_for_timeout(300)
+                    assert await pg.locator('.tarjeta.activa').count() == 0, 'Volver no cerró la gestión'
+                    assert not any(c[1] == 'soltar' and c[2] == {'p_id': 5} for c in await pg.evaluate('window.__llamadas')), 'soltó una gestión que no tomó'
                 if rol in ('supervisor', 'admin'):
-                    assert 'Orden 9509421' in txt and f"Por autorizar ({2 if rol == 'supervisor' else 3})" in txt, txt
+                    assert 'Orden 9509421' in txt and 'Por autorizar (3)' in txt, txt
                     grupos = await pg.locator('.grupo-sup').all_inner_texts()
                     assert any('Darwin Suárez' in g for g in grupos) and any('William Reina' in g for g in grupos), grupos
                     assert 'Supervisor: William Reina' in txt, 'la tarjeta no dice el supervisor'

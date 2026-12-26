@@ -1,15 +1,17 @@
 // Pantallas de supervisores, interventores, back office (y Yojan): cola, autorizar, historial.
-import { sb } from './sesion.js?v=20261222c';
-import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261222c';
-import { hace } from './logica.js?v=20261222c';
-import { RAZONES } from './razones.js?v=20261222c';
-import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261222c';
-import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261222c';
-import { emparejarSupervisor } from './supervisores.js?v=20261222c';
-import { salirYVolver } from './app.js?v=20261222c';
+import { sb } from './sesion.js?v=20261226a';
+import { cabecera, pintar, esc, mensajeError } from './ui.js?v=20261226a';
+import { hace } from './logica.js?v=20261226a';
+import { RAZONES } from './razones.js?v=20261226a';
+import { ordenarCola, filtrar, respondidasDesde, agruparPorSupervisor, traerTodas } from './cola.js?v=20261226a';
+import { tablaSinAutorizar, resumenSinAutorizar, descargarExcel } from './excel.js?v=20261226a';
+import { emparejarSupervisor } from './supervisores.js?v=20261226a';
+import { salirYVolver } from './app.js?v=20261226a';
 
 const ROL = { supervisor: 'Supervisor', interventor: 'Interventor', backoffice: 'Back office', admin: 'Administrador', tecnico: 'Técnico' };
 const textoRazon = ofs => RAZONES.find(r => r.ofs === ofs)?.texto ?? ofs;
+// Las gestiones las ven todos los encargados (26/12/2026), pero solo el back office (y Yojan) las responde.
+const puedeResponder = f => f?.tipo !== 'gestion' || ['backoffice', 'admin'].includes(yo.rol);
 let yo, extras, timer, gente = [], filas = [], abierta = null, busqueda = '', aviso = '', idsAntes = [], filtroSup = 'todos';
 
 // extras: pestañas adicionales [{id, titulo, abrir()}] (Yojan agrega "Registros").
@@ -120,34 +122,44 @@ function pintarCola() {
 
 function detalle(f) {
   const g = f.tipo === 'gestion';
+  const ver = abierta.soloVer;
   const soporte = g ? '' : f.soporte_tipo === 'audio'
     ? `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener">▶ Escuchar grabación</a>`
     : `<a href="${esc(abierta.soporteUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.soporteUrl ?? '')})">Captura WhatsApp</a>`;
   return `<div class="tarjeta activa">
     <button class="btn plano volver-lista" data-cerrar>‹ Volver a la lista</button>
     <div class="entre"><div><div class="tit">Orden ${esc(f.orden)}${g ? ' <span class="chip pend">Gestión</span>' : ''}</div><div class="meta">${esc(f.tecnico)} · ${hace(f.creado_en)}</div></div>
-      <span class="chip no">La estás revisando</span></div>
+      ${ver ? (f.revisa ? `<span class="chip pend">La revisa ${esc(f.revisa)}</span>` : '<span class="chip pend">Solo lectura</span>') : '<span class="chip no">La estás revisando</span>'}</div>
     <div class="fila2" style="font-size:13px"><div><div class="meta">Cuenta</div><b>${esc(f.cuenta)}</b></div>
       <div><div class="meta">Motivo</div><b>${esc(textoRazon(f.motivo))}</b></div></div>
     ${f.detalle ? `<div>"${esc(f.detalle)}"</div>` : ''}
     <div class="fotos"><a href="${esc(abierta.fotoUrl ?? '#')}" target="_blank" rel="noopener" style="background-image:url(${esc(abierta.fotoUrl ?? '')})">Foto de la fachada</a>${soporte}</div>
+    ${ver ? `<div class="meta">Supervisor: ${esc(f.supervisor ?? '—')}</div>
+    <div class="aviso amar">La gestiona el back office: llama al cliente y decide si el técnico realiza la instalación o se autoriza la razón. Cuando responda, lo verás en "¿Quién autorizó?".</div></div>` : `
     ${g ? '<div class="aviso amar">Contacta al cliente. Si atiende, el técnico debe realizar la instalación; si no, autoriza la razón.</div>' : ''}
     <input id="coment" placeholder="${g ? 'Comentario (opcional)' : 'Comentario (obligatorio si rechazas)'}">
     <p class="err" id="e"></p>
     <div class="fila2">${g
       ? '<button class="btn sec" data-resp="no">Cliente atiende · realizar instalación</button><button class="btn ok" data-resp="si">Autorizar razón</button>'
-      : '<button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button>'}</div></div>`;
+      : '<button class="btn sec" data-resp="no">Rechazar</button><button class="btn ok" data-resp="si">Autorizar</button>'}</div></div>`}`;
 }
 
 // Cierra la solicitud abierta sin responder y la deja libre para los demás.
 async function cerrar() {
-  const id = abierta?.id; abierta = null; pintarCola();
+  const id = abierta?.soloVer ? null : abierta?.id; abierta = null; pintarCola();
   if (id) { await sb.rpc('soltar', { p_id: id }); try { await cargarCola(); pintarCola(); } catch { /* reintenta */ } }
 }
 
 async function abrir(id) {
-  if (abierta && abierta.id !== id) sb.rpc('soltar', { p_id: abierta.id });
+  if (abierta && abierta.id !== id && !abierta.soloVer) sb.rpc('soltar', { p_id: abierta.id });
   aviso = '';
+  const f0 = filas.find(x => x.id === id);
+  if (f0 && !puedeResponder(f0)) {  // solo de lectura: no se toma (no bloquea al back office)
+    abierta = { id, soloVer: true }; pintarCola();
+    const { data } = await sb.storage.from('soportes').createSignedUrl(f0.foto_path, 600);
+    if (abierta?.id === id) { abierta.fotoUrl = data?.signedUrl; pintarCola(); }
+    return;
+  }
   const { data: r, error } = await sb.rpc('tomar', { p_id: id });
   if (error) { aviso = ''; alertar(mensajeError(error)); return; }
   if (!r.ok) {

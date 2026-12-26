@@ -363,7 +363,7 @@ do $$ declare n int; begin
 end $$; rollback;
 \echo OK cambiar_supervisores
 
--- gestion: solo back office (y admin) la ve y la responde
+-- gestion: todos los encargados la ven (26/12/2026); solo back office (y admin) la responde
 insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000000e1','1110000007@razones.local');
 insert into public.usuarios(id, cedula, nombre, rol, estado) values ('00000000-0000-0000-0000-0000000000e1','1110000007','Lina Back','backoffice','activo');
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000f1',true); set local role authenticated;
@@ -381,7 +381,7 @@ end $$; commit;
 select set_config('test.g1', (select id::text from solicitudes where orden = '9600001'), false);
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000b1',true); set local role authenticated;
 do $$ begin
-  assert (select count(*) from solicitudes where tipo = 'gestion') = 0, 'supervisor ve gestiones';
+  assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'supervisor no ve gestiones';
   begin perform tomar(current_setting('test.g1')::bigint); raise exception 'FALLO supervisor tomó gestión';
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
 end $$; rollback;
@@ -391,7 +391,16 @@ do $$ begin
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
 end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
-do $$ begin assert (select count(*) from solicitudes where tipo = 'gestion') = 0, 'interventor ve gestiones'; end $$; rollback;
+do $$ begin
+  assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'interventor no ve gestiones';
+  begin perform tomar(current_setting('test.g1')::bigint); raise exception 'FALLO interventor tomó gestión';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
+begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000c1',true); set local role authenticated;
+do $$ begin
+  begin perform responder(current_setting('test.g1')::bigint, true, null); raise exception 'FALLO interventor respondió gestión';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$; rollback;
 begin; select set_config('test.uid','00000000-0000-0000-0000-0000000000e1',true); set local role authenticated;
 do $$ declare r json; g1 bigint; g2 bigint; begin
   assert (select count(*) from solicitudes where tipo = 'gestion') = 2, 'back office no ve gestiones';
