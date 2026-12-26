@@ -150,6 +150,11 @@ for mes in sorted(a.mes.unique()):
     if len(pm):
         pv = pd.concat([pm.assign(sup='Todos'), pm]).assign(dia=lambda x: x.FECHA.dt.strftime('%Y-%m-%d')).groupby(['sup', 'dia']).valor.sum()
         dd['valor'] = [int(round(pv.get((k, d), 0))) for k, d in zip(dd.supervisor, dd.dia)]
+        # días con facturación pero sin actividades cargadas (p. ej. un día que no se alimentó): igual cuentan en dinero
+        ya = set(zip(dd.supervisor, dd.dia))
+        extra = [dict(supervisor=k, dia=d, total=0, completadas=0, no_completadas=0, efectividad=0.0, mes=mes, valor=int(round(v)))
+                 for (k, d), v in pv.items() if (k, d) not in ya and d[:7] == mes and v]
+        if extra: dd = pd.concat([dd, pd.DataFrame(extra)], ignore_index=True)
     else:
         dd['valor'] = 0
     DD.append(dd[['mes', 'supervisor', 'dia', 'total', 'completadas', 'no_completadas', 'efectividad', 'valor']])
